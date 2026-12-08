@@ -127,6 +127,21 @@ def test_isda_two_year_span():
     assert yf("ACT/ACT ISDA", D(2019, 6, 15), D(2021, 6, 15)) == 200 / 365 + 366 / 366 + 165 / 365
 
 
+def test_isda_boundary_day_belongs_to_start_year():
+    # Jan 15 2015 -> Jan 15 2016: the first chunk runs to Jan 1 2016
+    # (351 days = 365 - 14); the second chunk is 14 days of 2016.
+    # (Day counts verified with date subtraction, not by hand.)
+    assert yf("ACT/ACT ISDA", D(2015, 1, 15), D(2016, 1, 15)) == 351 / 365 + 14 / 366
+
+
+def test_isda_backward_span_negates_forward():
+    # d1 > d2: yf = -yf(d2, d1). Forward 2015-06-15 -> 2016-06-15 is
+    # 200 days of 2015 + 166 days of leap 2016:
+    assert yf("ACT/ACT ISDA", D(2016, 6, 15), D(2015, 6, 15)) == -(
+        200 / 365 + 166 / 366
+    )
+
+
 # --------------------------------------------------------------- ACT/ACT ICMA
 def test_icma_quarterly_ref():
     # f=4, reference period 90 days (2021, non-leap), 45-day period

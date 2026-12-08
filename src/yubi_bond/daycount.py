@@ -158,20 +158,32 @@ class Thirty360ISDA(_Thirty360Base):
 
 # ------------------------------------------------------------- ACT/ACT
 class ActActISDA(DayCount):
-    """ACT/ACT ISDA: split by calendar year; sum days-in-year / (365|366)."""
+    """ACT/ACT ISDA — QuantLib's ActualActual::ISDA formula:
+
+        yf = (y2 - y1 - 1)
+             + days(d1 -> Jan 1 of y1+1) / D(y1)
+             + days(Jan 1 of y2 -> d2) / D(y2)
+
+    where D(y) = 366 for leap years, 365 otherwise, and day counts are
+    integer calendar days from date subtraction. The first partial year
+    runs to Jan 1 of the following year, so the Dec 31 -> Jan 1 day
+    belongs to the start year. yf(d1, d1) = 0.0; for d1 > d2,
+    yf(d1, d2) = -yf(d2, d1).
+    """
 
     name = "ACT/ACT ISDA"
 
     def year_fraction(self, d1: date, d2: date, **ctx) -> float:
-        total = 0.0
-        cur = d1
-        while cur.year < d2.year:
-            yend = date(cur.year + 1, 1, 1)
-            denom = 366.0 if _leap(cur.year) else 365.0
-            total += (yend - cur).days / denom
-            cur = yend
-        denom = 366.0 if _leap(d2.year) else 365.0
-        total += (d2 - cur).days / denom
+        if d1 == d2:
+            return 0.0
+        if d1 > d2:
+            return -self.year_fraction(d2, d1)
+        y1, y2 = d1.year, d2.year
+        dib1 = 366.0 if _leap(y1) else 365.0
+        dib2 = 366.0 if _leap(y2) else 365.0
+        total = float(y2 - y1 - 1)
+        total += (date(y1 + 1, 1, 1) - d1).days / dib1
+        total += (d2 - date(y2, 1, 1)).days / dib2
         return total
 
 

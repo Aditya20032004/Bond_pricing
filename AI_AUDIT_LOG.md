@@ -71,3 +71,25 @@ Format: date | what | diagnosis | fix/decision.
    **Fix:** unified on the flat `src/` layout; Dockerfile sets `PYTHONPATH=/app/src`
    and CMD `python -m cli`; pyproject.toml is copied into the image so `pytest`
    inside the container reads `pythonpath = ["src"]`.
+
+8. **What:** My ACT/ACT ISDA parity check reported 19,396/109,620 dense-grid
+   mismatches against QuantLib 1.44 (e.g. 2015-01-15 -> 2016-01-15: my reference
+   0.9971554757092597 vs QuantLib 0.999895201736657), and I counted
+   days(2015-01-15, 2016-01-01) by hand as 350.
+   **Diagnosis:** the check's reference split spans by calendar year with chunks
+   ending at Dec 31 — dropping the Dec 31 -> Jan 1 day at every year boundary
+   (351 days counted as 350); `(date_b - date_a).days` gives 351. QuantLib's
+   formula (ql/time/daycounters/actualactual.cpp):
+   `yf = (y2 - y1 - 1) + days(d1, Jan 1 of y1+1)/D(y1) + days(Jan 1 of y2, d2)/D(y2)`,
+   D = 366 for leap years / 365 otherwise, and `-yf(d2, d1)` for reversed dates.
+   The module's ActActISDA already split at Jan 1 (which is why the original
+   test suite passed) — the bug was in the check, not the engine.
+   **Fix:** rewrote `ActActISDA.year_fraction` as the explicit QuantLib formula
+   (integer day counts from date subtraction) with a `d1 > d2` sign branch so
+   reversed multi-year spans match the library exactly too; added
+   `test_isda_boundary_day_belongs_to_start_year` and
+   `test_isda_backward_span_negates_forward` (47/47 green); reran the dense grid
+   against the module itself: 146,160 comparisons — 0 bit-exact mismatches for
+   ACT/360, ACT/365F, 30/360, 30E/360 and 0 ACT/ACT ISDA mismatches within
+   abs tolerance 1e-12.
+   **Rule:** never count days by hand — always `(date_b - date_a).days`.
