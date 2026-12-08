@@ -28,7 +28,7 @@ deps: venv
 	fi
 
 run: venv deps
-	$(PY) -m src.yubi_bond.cli
+	$(PY) -m yubi_bond.cli
 
 test: venv deps
 	$(PY) -m pytest tests/ -q
