@@ -164,3 +164,13 @@ Dates are IST (UTC+05:30).
    each verified bit-identical against an independent pure-Python
    reference. ICMA tests now include an explicit full-period case
    (yf = 1/f) and a partial-period case.
+13. **What:** `calendar.py` violated the naming rule in CONVENTIONS 0.5;
+   renamed to `calendars.py`.
+   **Cause:** the module was created before CONVENTIONS.md existed.
+   **Fix:** `git mv src/yubi_bond/calendar.py src/yubi_bond/calendars.py`,
+   `git mv tests/test_calendar.py tests/test_calendars.py`, and updated the
+   only code reference — `from yubi_bond import calendar as cal` in the
+   tests — to `calendars`. Grep-verified there are no other module-name
+   references: `import calendar` in daycount.py is the stdlib module;
+   Makefile, Dockerfile, pyproject.toml, README, SUBMISSION.md and
+   `__init__.py` contain none.

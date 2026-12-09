@@ -4,7 +4,7 @@ from datetime import date, timedelta
 import pytest
 from hypothesis import given, strategies as st
 
-from yubi_bond import calendar as cal
+from yubi_bond import calendars as cal
 
 D = date
 WEEKENDS = "weekends-only"
