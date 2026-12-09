@@ -1,8 +1,11 @@
 .venv/
 __pycache__/
-*.pyc
+*.py[cod]
 .pytest_cache/
+.hypothesis/
 .numba_cache/
 .nh/
 *.egg-info/
+build/
+dist/
 bench_results/
