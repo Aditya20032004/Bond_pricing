@@ -107,6 +107,30 @@ def test_isda_d2_31_unconditional_even_if_termination():
     assert yf("30E/360 ISDA", D(2021, 1, 1), D(2021, 1, 31), termination=D(2021, 1, 31)) == 29 / 360
 
 
+def test_isda_feb28_termination_nonleap():
+    # Jan 31 2021 -> Feb 28 2021: D1 = 31 -> 30. D2 = Feb 28 is the last day
+    # of February but IS the termination date, so D2 is NOT adjusted.
+    # yf = (30*(2-1) + (28-30)) / 360 = 28/360.
+    # Expected value obtained by running the module and cross-checking
+    # against an independent pure-Python implementation of the published
+    # ISDA rule (bit-identical); not hand-computed.
+    assert yf("30E/360 ISDA", D(2021, 1, 31), D(2021, 2, 28), termination=D(2021, 2, 28)) == 28 / 360
+
+
+def test_isda_feb29_termination_leap():
+    # Jan 31 2020 -> Feb 29 2020 (leap year): D1 = 31 -> 30. D2 = Feb 29 is
+    # the last day of February and IS the termination date -> kept as 29.
+    # yf = (30*(2-1) + (29-30)) / 360 = 29/360.
+    assert yf("30E/360 ISDA", D(2020, 1, 31), D(2020, 2, 29), termination=D(2020, 2, 29)) == 29 / 360
+
+
+def test_isda_feb_last_day_not_termination():
+    # Jan 31 2021 -> Feb 28 2021, termination Mar 31 2021: D2 is the last
+    # day of February and is NOT the termination date -> D2 = 30.
+    # yf = (30*(2-1) + (30-30)) / 360 = 30/360.
+    assert yf("30E/360 ISDA", D(2021, 1, 31), D(2021, 2, 28), termination=D(2021, 3, 31)) == 30 / 360
+
+
 # --------------------------------------------------------------- ACT/ACT ISDA
 def test_isda_cross_year():
     # 1 day in 2020 (leap) + 30 days in 2021
@@ -143,9 +167,12 @@ def test_isda_backward_span_negates_forward():
 
 
 # --------------------------------------------------------------- ACT/ACT ICMA
-def test_icma_quarterly_ref():
-    # f=4, reference period 90 days (2021, non-leap), 45-day period
+def test_icma_quarterly_ref_partial_period():
+    # PARTIAL period case (required by CONVENTIONS §1.2): f=4, reference
+    # period 90 days (2021, non-leap); the 45-day period is half of one
+    # coupon period (90/4). yf = 45/(4*90) = 45/360 = 1/8 < 1/f.
     assert yf("ACT/ACT ICMA", D(2020, 1, 1), D(2020, 2, 15), frequency=4, ref_start=D(2021, 1, 1), ref_end=D(2021, 4, 1)) == 45 / 360
+    assert yf("ACT/ACT ICMA", D(2020, 1, 1), D(2020, 2, 15), frequency=4, ref_start=D(2021, 1, 1), ref_end=D(2021, 4, 1)) == 1 / 8
 
 
 def test_icma_leap_ref():
@@ -153,9 +180,15 @@ def test_icma_leap_ref():
     assert yf("ACT/ACT ICMA", D(2020, 1, 1), D(2020, 2, 15), frequency=4, ref_start=D(2020, 1, 1), ref_end=D(2020, 4, 1)) == 45 / 364
 
 
-def test_icma_semiannual_ref():
-    # f=2, reference period 184 days, 92-day period
-    assert yf("ACT/ACT ICMA", D(2020, 6, 30), D(2020, 9, 30), frequency=2, ref_start=D(2020, 6, 30), ref_end=D(2020, 12, 31)) == 92 / 368
+def test_icma_semiannual_ref_full_period():
+    # FULL period case (required by CONVENTIONS §1.2): the period is exactly
+    # the reference coupon period, so yf = R/(f*R) = 1/f.
+    # f=2, reference 2020-06-30 -> 2020-12-31 = 184 days; period = the same
+    # 184 days. yf = 184/(2*184) = 184/368 = 1/2 = 1/f.
+    f = 2
+    v = yf("ACT/ACT ICMA", D(2020, 6, 30), D(2020, 12, 31), frequency=f, ref_start=D(2020, 6, 30), ref_end=D(2020, 12, 31))
+    assert v == 184 / (2 * 184)
+    assert v == 1 / f
 
 
 def test_icma_requires_context():

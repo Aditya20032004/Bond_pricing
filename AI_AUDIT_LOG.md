@@ -63,10 +63,13 @@ Dates are IST (UTC+05:30).
    (verified 0.08492402125907628 = 1/366 + 30/365), so it gets a direct QuantLib parity test.
 
 5. **What:** Package name not specified in the brief.
-   **Decision:** engine lives in `src/` with flat module names (`daycount`, `calendars`,
-   ...); `PYTHONPATH=src` in Makefile/pyproject/Dockerfile, entry `python -m cli`.
-   (Originally scaffolded as `src/yubi_bond/` package; flattened on 2026-12-08 per
-   phase messages specifying `src/<module>.py` paths.)
+   **Decision:** engine lives in the `src/yubi_bond/` package
+   (`yubi_bond.daycount`, `yubi_bond.calendars`, ...); `PYTHONPATH=src` in
+   Makefile/pyproject/Dockerfile, entry `python -m yubi_bond.cli`.
+   (Scaffolded as the `src/yubi_bond/` package. A 2026-12-08 note said the
+   layout would be flattened; it was never applied on disk and is
+   SUPERSEDED — final decision 2026-12-09 per user: KEEP `src/yubi_bond/`,
+   do not flatten, per docs/CONVENTIONS.md §0.5. See entry 10.)
 
 ## 2026-12-08 — Phase 1: day counts + calendar
 
@@ -97,9 +100,10 @@ Dates are IST (UTC+05:30).
 7. **What:** Dockerfile CMD pointed at `src.yubi_bond.cli` while the Makefile used
    `yubi_bond.cli` with `PYTHONPATH=src`; the container would fail because
    `yubi_bond` is not importable from `/app`.
-   **Fix:** unified on the flat `src/` layout; Dockerfile sets `PYTHONPATH=/app/src`
-   and CMD `python -m cli`; pyproject.toml is copied into the image so `pytest`
-   inside the container reads `pythonpath = ["src"]`.
+   **Fix:** unified on the `src/yubi_bond/` package layout; Dockerfile sets
+   `PYTHONPATH=/app/src` and CMD `python -m yubi_bond.cli`; pyproject.toml is
+   copied into the image so `pytest` inside the container reads
+   `pythonpath = ["src"]`.
 
 8. **What:** My ACT/ACT ISDA parity check reported 19,396/109,620 dense-grid
    mismatches against QuantLib 1.44 (e.g. 2015-01-15 -> 2016-01-15: my reference
@@ -122,3 +126,41 @@ Dates are IST (UTC+05:30).
    ACT/360, ACT/365F, 30/360, 30E/360 and 0 ACT/ACT ISDA mismatches within
    abs tolerance 1e-12.
    **Rule:** never count days by hand — always `(date_b - date_a).days`.
+
+## 2026-12-09 — Repository relocation and layout decision
+
+9. **What:** The project lived in `~/projject` (its own git repo) while
+   `~/Projects/yubi-challenge` held the earlier Phase 0 scaffold repo.
+   **Fix:** merged the two histories (`git merge --allow-unrelated-histories`)
+   into `~/Projects/yubi-challenge`; both lineages preserved (Phase 0
+   e756550 + Phase 1 cf8b0d2→a10c9b2). Conflicts resolved: AI_AUDIT_LOG.md =
+   union of both logs; requirements.txt = full pinned lock from the
+   yubi-challenge repo (matches its existing 3.10.22 venv); .gitignore =
+   union. `~/projject` still holds only its venv/caches.
+10. **What:** The recorded layout decision (entry 5, 2026-12-08) said the
+   tree was flattened to flat `src/<module>.py` modules.
+   **Decision:** SUPERSEDED — no flatten ever happened on disk. Final
+   decision 2026-12-09 per user: KEEP the `src/yubi_bond/` package; do not
+   flatten. Entry 5 and entry 7 wording corrected to match the tree and
+   docs/CONVENTIONS.md §0.5.
+11. **What:** First version of `tests/test_daycount_parity.py` failed:
+   (a) built `ql.Date(year, month, day)` — wrong argument order; the
+   installed 1.44 binding is `ql.Date(day, month, year)` (RuntimeError:
+   "year 1 out of bound"); (b) wrote `ql.Thirty360.BondBasis()` — in this
+   binding the variants are enum ints, counters are constructed as
+   `ql.Thirty360(ql.Thirty360.BondBasis)` /
+   `ql.ActualActual(ql.ActualActual.ISDA)`.
+   **Fix:** corrected both, verified against the installed library
+   (signature printed by the error + live probe). Reinforces entry 3's
+   rule: no API assumed from memory.
+12. **What:** Final daycount verification in the new location
+   (`~/Projects/yubi-challenge`).
+   **Result:** 55/55 tests pass (15 calendar + 35 daycount + 5 QuantLib
+   parity). QuantLib parity grid: 5 conventions with a direct QuantLib
+   equivalent x 23,856 date pairs (2015..2030 x days {1,15,28,29,30,31},
+   28 fixed forward spans; deterministic, no seed needed), abs tolerance
+   1e-12 per CONVENTIONS §0.3 — 0 mismatches. New 30E/360 ISDA tests cover
+   Feb 28/29 as D2 with and without termination (28/360, 29/360, 30/360),
+   each verified bit-identical against an independent pure-Python
+   reference. ICMA tests now include an explicit full-period case
+   (yf = 1/f) and a partial-period case.
