@@ -214,17 +214,33 @@ def test_registry_unknown_name():
         dc.get("ACT/364")
 
 
-def test_registry_custom():
+@pytest.fixture
+def act364():
+    """Register a custom ACT/364 day count and unregister it on teardown,
+    so the global registry stays clean for other tests."""
+
     class Act364(dc.DayCount):
         name = "ACT/364"
 
         def year_fraction(self, d1, d2, **ctx):
             return dc.actual_days(d1, d2) / 364.0
 
-    dc.register(Act364())
-    assert dc.get("ACT/364").year_fraction(D(2021, 1, 1), D(2022, 1, 1)) == 365 / 364
+    custom = Act364()
+    dc.register(custom)
+    yield custom
+    dc.unregister(custom.name)
+
+
+def test_registry_custom(act364):
+    assert act364.year_fraction(D(2021, 1, 1), D(2022, 1, 1)) == 365 / 364
     with pytest.raises(ValueError):
         dc.register(dc.DayCount())
+    assert dc.get("ACT/364") is act364
+
+
+def test_registry_clean_after_custom():
+    # runs after test_registry_custom's fixture teardown: registry is clean
+    assert "ACT/364" not in dc.list_day_counts()
 
 
 # ------------------------------------------------------------------ properties

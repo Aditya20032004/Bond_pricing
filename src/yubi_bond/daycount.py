@@ -59,6 +59,11 @@ def register(dc: DayCount) -> None:
     _REGISTRY[dc.name] = dc
 
 
+def unregister(name: str) -> None:
+    """Remove a registered day count by name (no-op if absent)."""
+    _REGISTRY.pop(name, None)
+
+
 def get(name: str) -> DayCount:
     try:
         return _REGISTRY[name]
