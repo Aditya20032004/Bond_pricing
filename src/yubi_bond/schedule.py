@@ -1,0 +1,123 @@
+"""Coupon schedule generation per docs/CONVENTIONS.md section 2.
+
+Grid construction (always computed from the anchor, never iteratively):
+
+- No first_coupon_date: anchor = maturity, C_k = maturity - k*step (k >= 0)
+  while C_k >= issue_date.  Front stub applies (short/long).
+- first_coupon_date given: anchor = fcd, C_k = fcd + k*step (k >= 0) while
+  C_k <= maturity_date.  Back stub applies (short/long).
+
+First period always starts at issue_date; last period always ends at
+maturity_date.  Payment dates = accrual end dates adjusted with the
+business-day convention; the final payment date is therefore the adjusted
+maturity.  Principal is a bullet: face at maturity, zero elsewhere.
+
+Note: ACT/ACT ICMA requires ctx['ref_start']/ctx['ref_end'] (a reference
+coupon period) which the schedule layer does not define; pick a day count
+that does not need extra context (default 30/360) for schedule-only use.
+"""
+from __future__ import annotations
+
+import calendar as _stdcal
+from dataclasses import dataclass
+from datetime import date
+from typing import List
+
+from .calendars import get_calendar
+from .daycount import get as get_daycount
+from .model import Instrument
+
+
+def shift_months(anchor: date, months: int, eom: bool) -> date:
+    """Add `months` to `anchor`, always computed from the anchor itself.
+
+    EOM rule: if `eom` is True and the anchor is the last day of its month,
+    the result is the last day of the target month.  If the anchor is not a
+    month-end, EOM has no effect: the anchor's day is kept, clamped to the
+    target month's length.
+    """
+    total = anchor.year * 12 + (anchor.month - 1) + months
+    y = total // 12
+    m = total % 12 + 1
+    last = _stdcal.monthrange(y, m)[1]
+    if eom and anchor.day == _stdcal.monthrange(anchor.year, anchor.month)[1]:
+        return date(y, m, last)
+    return date(y, m, min(anchor.day, last))
+
+
+@dataclass(frozen=True)
+class SchedulePeriod:
+    """One payment period: accrual span, adjusted payment date, cash fields."""
+
+    accrual_start: date
+    accrual_end: date
+    payment_date: date
+    year_fraction: float
+    coupon_amount: float
+    principal: float
+    remaining_notional: float  # face left after this period's principal
+
+
+def grid_dates(inst: Instrument) -> List[date]:
+    """Unadjusted coupon grid dates (C_k), strictly increasing."""
+    step = 12 // inst.frequency
+    if inst.first_coupon_date is None:
+        anchor, sign, stop_at = inst.maturity_date, -1, inst.issue_date
+        stop = lambda c: c < stop_at  # noqa: E731
+    else:
+        anchor, sign, stop_at = inst.first_coupon_date, 1, inst.maturity_date
+        stop = lambda c: c > stop_at  # noqa: E731
+    out: List[date] = []
+    k = 0
+    while True:
+        c = shift_months(anchor, sign * k * step, inst.eom)
+        if stop(c):
+            break
+        out.append(c)
+        k += 1
+    return sorted(out)
+
+
+def build_schedule(inst: Instrument) -> List[SchedulePeriod]:
+    """Build the period list for `inst` (see module docstring for rules)."""
+    grid = grid_dates(inst)
+    coupons = [d for d in grid if d > inst.issue_date]
+    if not coupons:
+        raise ValueError("no coupon date strictly after issue_date")
+    # long front (backward grid only): skip the first grid date when issue is off-grid
+    if (
+        inst.first_coupon_date is None
+        and inst.stub_front == "long"
+        and inst.issue_date not in grid
+    ):
+        coupons = coupons[1:]
+    # long back (forward grid only): drop the last grid date short of maturity
+    if (
+        inst.first_coupon_date is not None
+        and coupons
+        and coupons[-1] < inst.maturity_date
+        and inst.stub_back == "long"
+    ):
+        coupons = coupons[:-1]
+
+    boundaries = [inst.issue_date, *coupons]
+    if boundaries[-1] != inst.maturity_date:
+        boundaries.append(inst.maturity_date)
+
+    dc = get_daycount(inst.day_count)
+    cal = get_calendar(inst.calendar)
+    ctx = {"termination": inst.maturity_date, "frequency": inst.frequency}
+    coupon = inst.face * inst.coupon_rate / inst.frequency
+    remaining = inst.face
+
+    periods: List[SchedulePeriod] = []
+    for i in range(len(boundaries) - 1):
+        a, b = boundaries[i], boundaries[i + 1]
+        principal = inst.face if b == inst.maturity_date else 0.0
+        yf = dc.year_fraction(a, b, **ctx)
+        payment = cal.adjust(b, inst.bd_convention)
+        remaining -= principal
+        periods.append(
+            SchedulePeriod(a, b, payment, yf, coupon, principal, remaining)
+        )
+    return periods
