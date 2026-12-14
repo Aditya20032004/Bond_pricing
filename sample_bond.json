@@ -1,0 +1,10 @@
+{
+  "face": 100.0,
+  "coupon_rate": 0.05,
+  "issue_date": "2020-01-15",
+  "maturity_date": "2025-01-15",
+  "frequency": 2,
+  "day_count": "30/360",
+  "settlement_date": "2022-08-30",
+  "yield": 0.05
+}
