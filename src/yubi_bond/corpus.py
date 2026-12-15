@@ -13,6 +13,11 @@ Fields per bond (PHASE 6a decisions):
   term            1 .. 30 years (issue -> maturity)
   settlement      strictly between issue and maturity
   yield           -1% .. 15% (uniform)
+
+PHASE 2b addition:
+  amortization    "equal" for a fraction ``amortizing_share`` (default 0.2)
+                  of bonds, "bullet" otherwise.  This changes the default
+                  corpus, so previously recorded output hashes are superseded.
 """
 from __future__ import annotations
 
@@ -24,6 +29,7 @@ from .daycount import list_day_counts
 
 DEFAULT_N = 10000
 DEFAULT_SEED = 12345
+DEFAULT_AMORTIZING_SHARE = 0.2
 
 FACES = (100.0, 1000.0)
 FREQUENCIES = (1, 2, 4, 12)
@@ -48,8 +54,16 @@ def _add_years(d: date, years: int) -> date:
         return date(d.year + years, 2, 28)
 
 
-def generate(n: int = DEFAULT_N, seed: int = DEFAULT_SEED) -> List[Dict[str, Any]]:
-    """Return ``n`` bond dicts, deterministic in ``seed``."""
+def generate(
+    n: int = DEFAULT_N,
+    seed: int = DEFAULT_SEED,
+    amortizing_share: float = DEFAULT_AMORTIZING_SHARE,
+) -> List[Dict[str, Any]]:
+    """Return ``n`` bond dicts, deterministic in ``seed``.
+
+    ``amortizing_share`` is the fraction of bonds drawn as equal-principal
+    amortizing; the rest are bullets.
+    """
     rng = random.Random(seed)
     day_counts = list_day_counts()
     bonds: List[Dict[str, Any]] = []
@@ -58,6 +72,7 @@ def generate(n: int = DEFAULT_N, seed: int = DEFAULT_SEED) -> List[Dict[str, Any
         coupon_rate = rng.uniform(COUPON_MIN, COUPON_MAX)
         frequency = rng.choice(FREQUENCIES)
         day_count = rng.choice(day_counts)
+        amortizing = rng.random() < amortizing_share
         issue = _ISSUE_START + timedelta(days=rng.randrange(_ISSUE_WINDOW_DAYS))
         maturity = _add_years(issue, rng.randint(TERM_MIN_YEARS, TERM_MAX_YEARS))
         span_days = (maturity - issue).days
@@ -74,6 +89,7 @@ def generate(n: int = DEFAULT_N, seed: int = DEFAULT_SEED) -> List[Dict[str, Any
                 "settlement_date": settle.isoformat(),
                 "frequency": frequency,
                 "day_count": day_count,
+                "amortization": "equal" if amortizing else "bullet",
                 "yield": y,
             }
         )

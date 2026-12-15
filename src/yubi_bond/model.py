@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import date
-from typing import Optional
+from typing import Optional, Tuple
 
 from .calendars import (
     FOLLOWING,
@@ -22,6 +22,7 @@ from .daycount import get as get_daycount
 _FREQS = (1, 2, 4, 12)
 _STUBS = ("short", "long")
 _CONVENTIONS = (UNADJUSTED, FOLLOWING, PRECEDING, MODIFIED_FOLLOWING)
+_AMORTIZATIONS = ("bullet", "equal", "custom")
 
 
 @dataclass(frozen=True)
@@ -50,6 +51,8 @@ class Instrument:
     day_count: str = "30/360"
     calendar: str = "weekends-only"
     bd_convention: str = "Following"
+    amortization: str = "bullet"
+    principal_fractions: Optional[Tuple[float, ...]] = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.face, (int, float)) or not self.face > 0:
@@ -80,3 +83,18 @@ class Instrument:
             get_calendar(self.calendar)
         except KeyError as exc:
             raise ValueError(f"unknown calendar {self.calendar!r}") from exc
+        if self.amortization not in _AMORTIZATIONS:
+            raise ValueError(f"amortization must be one of {list(_AMORTIZATIONS)}, got {self.amortization!r}")
+        if self.amortization == "custom":
+            if self.principal_fractions is None:
+                raise ValueError("principal_fractions required when amortization is 'custom'")
+            if not isinstance(self.principal_fractions, tuple):
+                raise ValueError(f"principal_fractions must be a tuple, got {type(self.principal_fractions).__name__}")
+            for i, frac in enumerate(self.principal_fractions):
+                if not isinstance(frac, (int, float)):
+                    raise ValueError(f"principal_fractions[{i}] must be a number, got {frac!r}")
+                if frac < 0:
+                    raise ValueError(f"principal_fractions[{i}] must be >= 0, got {frac}")
+            total = sum(self.principal_fractions)
+            if abs(total - 1.0) > 1e-12:
+                raise ValueError(f"principal_fractions must sum to 1.0 within 1e-12, got {total}")

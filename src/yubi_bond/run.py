@@ -72,6 +72,7 @@ def _build(corpus: List[Dict[str, Any]]):
             maturity_date=date.fromisoformat(b["maturity_date"]),
             frequency=int(b["frequency"]),
             day_count=b["day_count"],
+            amortization=b.get("amortization", "bullet"),
         ))
         settles.append(date.fromisoformat(b["settlement_date"]))
         ys.append(float(b["yield"]))

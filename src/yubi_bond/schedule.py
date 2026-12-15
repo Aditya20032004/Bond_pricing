@@ -107,19 +107,55 @@ def build_schedule(inst: Instrument) -> List[SchedulePeriod]:
     dc = get_daycount(inst.day_count)
     cal = get_calendar(inst.calendar)
     ctx = {"termination": inst.maturity_date, "frequency": inst.frequency}
-    coupon = inst.face * inst.coupon_rate / inst.frequency
     remaining = inst.face
 
+    # Compute principal schedule based on amortization type
+    n_periods = len(boundaries) - 1
+    if inst.amortization == "bullet":
+        # Bullet: face at maturity, zero elsewhere (existing behavior)
+        principals = [0.0] * n_periods
+        principals[-1] = inst.face
+    elif inst.amortization == "equal":
+        # Equal: each period repays face/n, last absorbs residue
+        equal_principal = inst.face / n_periods
+        principals = [equal_principal] * n_periods
+        # Last period absorbs the residue so principal sums to face exactly
+        principals[-1] = inst.face - sum(principals[:-1])
+    else:  # custom
+        # Custom: use principal_fractions[i] * face (one fraction per period)
+        assert inst.principal_fractions is not None  # validated in __post_init__
+        if len(inst.principal_fractions) != n_periods:
+            raise ValueError(
+                f"custom amortization needs one principal_fraction per period: "
+                f"got {len(inst.principal_fractions)} fractions for {n_periods} periods"
+            )
+        principals = [frac * inst.face for frac in inst.principal_fractions]
+        # Ensure exact sum by adjusting last period
+        principals[-1] = inst.face - sum(principals[:-1])
+
+    # Compute per-period coupon based on notional at start of each period
+    coupons = []
+    notional = inst.face
+    for i in range(n_periods):
+        coupon_i = notional * inst.coupon_rate / inst.frequency
+        coupons.append(coupon_i)
+        notional -= principals[i]
+
     periods: List[SchedulePeriod] = []
-    for i in range(len(boundaries) - 1):
+    remaining = inst.face
+    for i in range(n_periods):
         a, b = boundaries[i], boundaries[i + 1]
-        principal = inst.face if b == inst.maturity_date else 0.0
+        principal = principals[i]
+        coupon_amount = coupons[i]
         # Supply the ICMA reference period (the period's own accrual span);
         # the other conventions ignore the extra ctx keys.
         yf = dc.year_fraction(a, b, **ctx, ref_start=a, ref_end=b)
         payment = cal.adjust(b, inst.bd_convention)
         remaining -= principal
+        if i == n_periods - 1:
+            # Principal sums to face exactly, so the notional ends at exactly 0.
+            remaining = 0.0
         periods.append(
-            SchedulePeriod(a, b, payment, yf, coupon, principal, remaining)
+            SchedulePeriod(a, b, payment, yf, coupon_amount, principal, remaining)
         )
     return periods

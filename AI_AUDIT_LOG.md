@@ -258,3 +258,45 @@ Dates are IST (UTC+05:30).
    `.gitignore` (regenerated artifacts). `sample_batch.json` committed as a
    README CLI example. Unrelated `docs/*.docx` and `probe_ql_fixed.py` left
    untracked.
+
+## 2026-12-16 — Phase 2b: amortizing bonds (equal + custom principal)
+
+20. **What:** PHASE 2b per user directive (decisions final, not reconsidered):
+   amortizing fixed-rate bonds alongside bullets.
+   - **Model** (`src/yubi_bond/model.py`): `Instrument` gains `amortization`
+     in {"bullet" (default), "equal", "custom"} and `principal_fractions`
+     (tuple, used only for "custom": one per period, each >= 0, sum within
+     1e-12 of 1.0, else ValueError; validated in `__post_init__`). "bullet"
+     is the existing behavior and is unchanged.
+   - **Schedule** (`src/yubi_bond/schedule.py`): "equal" repays face/n_periods
+     per period with the last period repaying the exact remainder; "custom"
+     uses the supplied fractions with the last period absorbing the residue.
+     Per period i: coupon_i = notional_at_start_i * rate / f;
+     notional_after = notional_at_start_i - principal_i. Verified bit-exact:
+     principal sums to face exactly and the notional ends at exactly 0.0 for
+     both schemes (3-period face-100 case).
+   - **Pricing** (`src/yubi_bond/pricing.py`): formula unchanged, applied to
+     future flows (coupon_i + principal_i); past periods excluded; accrued uses
+     coupon_i of the current period.
+   - **Batch** (`src/yubi_bond/batch.py`): fast path stays bullet/zero-coupon
+     only; amortizing bonds in a batch go through the scalar reference path.
+     No Numba.
+   - **Corpus** (`src/yubi_bond/corpus.py`): `generate` gains `amortizing_share`
+     (default 0.2), drawn as "equal"; the remaining bonds stay bullets. This
+     changes the default corpus.
+   - **Tests** (`tests/test_amortizing.py`, 11 new): principal sums to face
+     exactly for equal and custom (incl. the 3-period face-100 residue case);
+     notional ends at 0; price equals the sum of discounted flows computed
+     independently in the test; custom with all principal in the last period
+     equals the bullet price exactly (bit-identical); on a coupon date with
+     yield == coupon, dirty equals remaining notional; yield round trip; price
+     strictly decreasing in yield; accrued within [0, coupon_i]; batch ==
+     scalar on a mixed corpus; invalid custom fractions raise ValueError.
+     Full suite: 237 passed.
+   - **make run:** all five self-checks pass on the amortizing corpus; total
+     12.2 s (< 60 s budget).
+   - **Superseded hashes:** the corpus change supersedes the output hashes
+     recorded in entry 19 (report.html `d7a0084b...`, batch `c681d129...`).
+     New hashes, identical across consecutive runs: `out/report.html` sha256
+     `70313434ab774ee923bceb8dda65bd84f6d352a453a0dcf36141f396e1e9dc30`,
+     batch sha256 `909b62e29dfd476768ba1401657a2d9564eb1adb2b7395a4cb80e9ca5beb1ef1`.

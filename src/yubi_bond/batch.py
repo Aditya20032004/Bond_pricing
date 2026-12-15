@@ -43,6 +43,11 @@ def batch_price(
 
     results: List[PriceResult] = []
     for inst, settle, y in zip(instruments, settlements, yields):
+        # Fast path is bullet/zero-coupon only; amortizing bonds go through
+        # the scalar reference path (Phase 2b decision).
+        if inst.amortization != "bullet":
+            results.append(price(inst, settle, y, ex_coupon_days))
+            continue
         fl = settle_flows(inst, settle, ex_coupon_days)
         b = 1.0 + y / inst.frequency
         if b <= 0.0:
