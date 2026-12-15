@@ -13,7 +13,7 @@ import pytest
 from yubi_bond.model import Instrument
 from yubi_bond.pricing import price
 from yubi_bond.risk import risk
-from yubi_bond.solver import solve_yield
+from yubi_bond.solver import _price_and_deriv, solve_yield
 from yubi_bond.errors import PricingError, SolverError
 
 
@@ -274,3 +274,41 @@ def test_solver_no_solution():
     if not yr.converged:
         assert yr.reason != ""
         assert yr.value is None
+
+
+# ------------------------------------------------- solver overflow at the singular boundary (PHASE 6a)
+
+def test_price_and_deriv_singular_boundary_is_inf_not_overflow():
+    """Regression (PHASE 6a): as y -> -f the price diverges to +inf.
+
+    ``b ** (-n)`` overflows for long bonds (default corpus bond-02234:
+    f=2, n=45.3, b_lo=5e-10 -> ~10^421).  The bracket/Brent machinery is
+    written to treat an infinite g(lo) as the positive bracket endpoint,
+    so the overflow must surface as +inf, never as an exception.
+    """
+    flows = ((date(2044, 1, 1), 100.0, 45.3),)
+    pv, dpv = _price_and_deriv(-2.0 + 1e-9, 2.0, flows)
+    assert pv == float("inf")
+    assert dpv == float("-inf")
+
+
+def test_solve_yield_brent_fallback_survives_lo_overflow():
+    """Public-API regression: an unreachable target makes Newton fail, and
+    the brent fallback brackets from -f+eps where ``b ** (-n)`` overflows.
+    Before the fix this raised OverflowError out of ``_bracket``; the solver
+    must return an explicit result (converged, or failure with a reason),
+    never raise.
+    """
+    inst = Instrument(
+        face=100.0, coupon_rate=0.0984,
+        issue_date=date(2015, 6, 15), maturity_date=date(2044, 6, 15),
+        frequency=2, day_count="30E/360 ISDA",
+    )
+    settle = date(2015, 7, 15)  # near issue: ~58 flows remain, n_max ~ 57
+    yr = solve_yield(inst, settle, 1e12)
+    if yr.converged:
+        assert yr.value is not None
+        assert -inst.frequency < yr.value < 0.0
+    else:
+        assert yr.value is None
+        assert yr.reason != ""

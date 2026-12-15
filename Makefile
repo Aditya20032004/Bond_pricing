@@ -1,5 +1,5 @@
 # High-Precision Bond Pricing Engine
-# One command on host:  make run   -> build env + batch price + report
+# One command on host:  make run   -> build env + corpus pipeline + report
 # One command in docker: docker run bond-engine  (see Dockerfile)
 
 VENV := .venv
@@ -30,16 +30,13 @@ deps: venv
 		echo "ERROR: no pip in $(VENV) and no uv on PATH" >&2; exit 1; \
 	fi
 
-# make run: build the sample batch, run the pricing, generate the report.
-# The report step is timed: elapsed seconds print to the terminal and are
-# written to out/timing.json (never placed in the HTML, never hashed).
+# make run: PHASE 6a end-to-end pipeline on the generated corpus, in order:
+# generate -> price the whole batch (numpy fast path if present, else scalar)
+# -> five self-checks -> out/report.html + out/timing.json -> summary.
+# Any self-check failure prints the first 5 failing bond IDs and exits 1.
+# Timing lives only in the terminal and out/timing.json, never in the HTML.
 run: venv deps
-	@echo "== batch pricing (sample batch) =="
-	$(PY) -m yubi_bond.cli batch sample_batch.json
-	@echo "== pricing (sample bond) =="
-	$(PY) -m yubi_bond.cli price sample_bond.json
-	@echo "== report (timed) =="
-	$(PY) -m yubi_bond.report --timed
+	$(PY) -m yubi_bond.run
 
 # make report: write the self-contained out/report.html
 report: venv deps

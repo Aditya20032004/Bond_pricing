@@ -4,11 +4,10 @@ Deterministic, high-throughput bond pricing engine for the Yubi Engineering
 Campus Challenge (Problem 1): term-sheet conventions, day-count fractions,
 cash-flow schedules, pricing, and price elasticity.
 
-**Status: scaffold.** Environment, build files, pinning, and convention spec are
-in place. Engine modules (day counts, schedules, pricing, risk, yield solver,
-plugin registries, CLI) land in subsequent steps — tests first, then code.
-`make run` is therefore not yet end-to-end runnable until the CLI module exists;
-it is wired to `python -m src.yubi_bond.cli`.
+**Status: engine complete.** Day counts, calendars, schedules, pricing, risk,
+yield solver, batch fast path, static HTML report, CLI, and the seeded corpus
+are implemented (tests first, one module per step). `make run` is end-to-end:
+generate → price → self-checks → report.
 
 ## Layout
 
@@ -25,9 +24,26 @@ it is wired to `python -m src.yubi_bond.cli`.
 ## One command
 
 - Host: `make run` — creates the CPython 3.10 venv (uses `python3.10` if present,
-  else `uv`), installs pinned deps, runs the engine on sample data.
+  else `uv`), installs pinned deps, then runs the PHASE 6a pipeline in order:
+  generate a seeded corpus (`src/yubi_bond/corpus.py`: 10,000 bonds, seed
+  12345), price the whole batch (NumPy fast path when installed, scalar
+  reference otherwise), run five self-checks (dirty == clean + accrued;
+  accrued within [0, coupon]; price decreases at +1 bp; yield round trip on a
+  seeded 1,000-bond sample; identical runs give the same output hash), write
+  `out/report.html` and `out/timing.json`, print a summary. Any self-check
+  failure prints the first 5 failing bond IDs and exits 1. Total runtime stays
+  under 60 seconds.
 - Docker: `docker build -t bond-engine . && docker run bond-engine`.
   Base image `python:3.10.22-slim` matches the venv's exact CPython patch (3.10.22).
+
+### Small CLI examples
+
+`sample_bond.json` and `sample_batch.json` are small hand-checkable examples
+for the CLI (not part of `make run`):
+
+    make venv deps
+    PYTHONPATH=src .venv/bin/python -m yubi_bond.cli price sample_bond.json
+    PYTHONPATH=src .venv/bin/python -m yubi_bond.cli batch sample_batch.json
 
 ## Precision boundary
 

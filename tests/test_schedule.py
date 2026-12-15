@@ -304,6 +304,24 @@ def test_year_fractions_and_coupon_amount():
     assert pa[1].year_fraction == (D(2021, 1, 15) - D(2020, 7, 15)).days / 360
 
 
+def test_icma_schedule_year_fractions():
+    # ACT/ACT ICMA needs a reference coupon period; the schedule layer supplies
+    # it as each period's own accrual span, so every period -- stub or full --
+    # yields exactly 1/f (CONVENTIONS section 1: "a full period therefore gives
+    # 1/f"). Any registered day count must build a schedule (the PHASE 6a
+    # corpus draws any registered day count).
+    inst = bond(day_count="ACT/ACT ICMA", frequency=4)
+    p = schedule.build_schedule(inst)
+    assert p
+    assert all(x.year_fraction == 1 / 4 for x in p)
+    # off-grid issue -> the front stub period builds too, same 1/f
+    stubbed = bond(issue_date=D(2020, 2, 1), day_count="ACT/ACT ICMA",
+                   frequency=4, stub_front="short")
+    ps = schedule.build_schedule(stubbed)
+    assert ps[0].accrual_start == stubbed.issue_date
+    assert all(x.year_fraction == 1 / 4 for x in ps)
+
+
 def test_zero_coupon():
     p = schedule.build_schedule(bond(coupon_rate=0.0))
     assert all(x.coupon_amount == 0.0 for x in p)

@@ -45,10 +45,18 @@ def _price_and_deriv(y: float, f: float, flows: Tuple) -> Tuple[float, float]:
     b = 1.0 + y / f
     pv = 0.0
     pv_mac = 0.0  # sum_j n_j * CF_j * b^-n_j
-    for _date, amount, n in flows:
-        disc = b ** (-n)
-        pv += amount * disc
-        pv_mac += n * amount * disc
+    try:
+        for _date, amount, n in flows:
+            disc = b ** (-n)
+            pv += amount * disc
+            pv_mac += n * amount * disc
+    except OverflowError:
+        # b ** (-n) overflows as b -> 0+ (y -> -f+): the price diverges to
+        # +inf and its slope to -inf.  _bracket/_brent are written to treat
+        # an infinite g(lo) as the positive bracket endpoint, so the
+        # overflow must surface as inf, never as an exception (PHASE 6a
+        # regression: default corpus bond-02234, f=2, n=45.3).
+        return float("inf"), float("-inf")
     return pv, -pv_mac / (f * b)
 
 

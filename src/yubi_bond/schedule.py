@@ -12,9 +12,9 @@ maturity_date.  Payment dates = accrual end dates adjusted with the
 business-day convention; the final payment date is therefore the adjusted
 maturity.  Principal is a bullet: face at maturity, zero elsewhere.
 
-Note: ACT/ACT ICMA requires ctx['ref_start']/ctx['ref_end'] (a reference
-coupon period) which the schedule layer does not define; pick a day count
-that does not need extra context (default 30/360) for schedule-only use.
+Note: ACT/ACT ICMA requires a reference coupon period (ctx['ref_start']/
+ctx['ref_end']); the schedule layer supplies it as the period's own accrual
+span, so every registered day count can build a schedule.
 """
 from __future__ import annotations
 
@@ -114,7 +114,9 @@ def build_schedule(inst: Instrument) -> List[SchedulePeriod]:
     for i in range(len(boundaries) - 1):
         a, b = boundaries[i], boundaries[i + 1]
         principal = inst.face if b == inst.maturity_date else 0.0
-        yf = dc.year_fraction(a, b, **ctx)
+        # Supply the ICMA reference period (the period's own accrual span);
+        # the other conventions ignore the extra ctx keys.
+        yf = dc.year_fraction(a, b, **ctx, ref_start=a, ref_end=b)
         payment = cal.adjust(b, inst.bd_convention)
         remaining -= principal
         periods.append(

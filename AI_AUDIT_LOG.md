@@ -204,3 +204,57 @@ Dates are IST (UTC+05:30).
 
    **Status:** MVP scope (CONVENTIONS §8) is complete. Engine is production-ready
    for fixed-rate bullets, zero-coupons, and simple amortizing schedules.
+
+## 2026-12-15 — Phase 6a: make run on a generated corpus
+
+15. **What:** PHASE 6a per user directive (decisions final, not reconsidered):
+   - **Corpus** (`src/yubi_bond/corpus.py`): `generate(n=10000, seed=12345)`
+     returns n bond dicts from a seeded `random.Random`; face {100, 1000},
+     coupon 0–12%, frequency {1, 2, 4, 12}, any registered day count,
+     1–30-year issue-to-maturity, settlement strictly between issue and
+     maturity, yield −1%–15%; ids `bond-00000`…`bond-09999`.
+   - **Pipeline** (`src/yubi_bond/run.py`, Makefile `run` target rewired):
+     generate → price the batch (NumPy fast path, scalar fallback) →
+     five self-checks → `out/report.html` + `out/timing.json` → summary.
+     On any failure: print the first 5 failing bond IDs, exit 1 (verified
+     with 7 injected failures: IDs bond-00000…bond-00004 printed, exit 1).
+   - **Self-checks:** dirty == clean + accrued; accrued within [0, coupon];
+     price decreases when yield rises 1 bp; yield round trip on a seeded
+     1,000-bond sample; two identical runs give the same output hash.
+     All five pass on the full corpus; total runtime 12.1 s (< 60 s budget).
+
+16. **What:** self-check 1 (dirty == clean + accrued) failed exact equality on
+   50/10000 bonds — float rounding ulps, worst 2.3e-13.
+   **Fix:** `math.isclose(rel_tol=1e-9)` for check 1 only; checks 2/3 stay
+   strict (0 failures on 10000); worst round-trip error measured 1.8e-15 on
+   the 1000-bond sample.
+
+17. **What:** latent solver bug exposed by the corpus: 2/1000 round-trip
+   samples crashed with `OverflowError` (default corpus bond-02234, f=2,
+   n≈45.3). Newton exhausts 100 iterations (float noise floor exceeds the
+   1e-12 price tolerance) → Brent fallback → `_price_and_deriv` raised
+   `OverflowError` at `b ** (-n)` for `lo = -f+`, despite its docstring
+   promising +inf.
+   **Fix:** catch `OverflowError`, return `(+inf, -inf)`; `_bracket`/Brent
+   treat an infinite g(lo) as a positive bracket endpoint.
+   Regression tests: `test_price_and_deriv_singular_boundary_is_inf_not_overflow`,
+   `test_solve_yield_brent_fallback_survives_lo_overflow`.
+
+18. **What:** `build_schedule` could not build ACT/ACT ICMA schedules (the
+   day count requires ctx['ref_start']/ctx['ref_end']; the schedule layer
+   supplied neither), which blocks the corpus's "any registered day count".
+   **Fix/design decision:** supply the reference period as each period's own
+   accrual span, so every period — stub or full — yields exactly 1/f.
+   CONVENTIONS §1 pins the formula and "a full period therefore gives 1/f"
+   but does not pin stub behaviour; the chosen rule is uniform and is
+   documented in schedule.py. New test `test_icma_schedule_year_fractions`
+   (on-grid and off-grid stub cases); end-to-end coverage via `make run`.
+
+19. **What:** determinism and repo hygiene. `out/report.html` sha256
+   `d7a0084bc6dca355d10ed7173c5731a73c6184055395d875bcf4e0cb0fd4bdb4` and
+   batch sha256 `c681d1299ddba4c528a0aed20c5fe936c9132b152db317188df46d8b66e71a2b`
+   identical across consecutive runs; `out/timing.json` differs only in
+   wall-clock `total_s` (by design; timing is never hashed). `out/` added to
+   `.gitignore` (regenerated artifacts). `sample_batch.json` committed as a
+   README CLI example. Unrelated `docs/*.docx` and `probe_ql_fixed.py` left
+   untracked.
