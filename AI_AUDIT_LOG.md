@@ -300,3 +300,69 @@ Dates are IST (UTC+05:30).
      New hashes, identical across consecutive runs: `out/report.html` sha256
      `70313434ab774ee923bceb8dda65bd84f6d352a453a0dcf36141f396e1e9dc30`,
      batch sha256 `909b62e29dfd476768ba1401657a2d9564eb1adb2b7395a4cb80e9ca5beb1ef1`.
+
+## 2026-12-17 — Phase 2c-A: termination-aware 30E/360 ISDA oracle; annual-rate cash-flow parity fails on ACT day counts
+
+21. **What (owner-verified finding, adopted, not re-verified here):**
+    `ql.Thirty360(ql.Thirty360.ISDA, ql.Date(maturity.day, maturity.month,
+    maturity.year))` — the termination-aware constructor with the bond maturity
+    as termination date — reproduces our 30E/360 ISDA values exactly; the plain
+    ISDA counter has no termination exception and does not. CONVENTIONS §1.2's
+    "no direct QuantLib equivalent" note for 30E/360 ISDA is SUPERSEDED by the
+    owner's decision to use this constructor as the parity oracle (logged here;
+    CONVENTIONS.md itself is final and was not edited).
+22. **What:** Step 2c-A ran `tests/test_ql_parity_scale.py` — 10,000 seeded
+    bullet bonds (seed 20261217; issue day <= 28; maturity = issue + n whole
+    coupon steps, so no stubs and no month-end clamping), all six day counts
+    cycled `i % 6`, ANNUAL rates in the FixedRateBond coupons list, cash-flow
+    parity at 1e-12, no exclusions, evaluation date restored in `finally`.
+    **Result: FAILED** (`PYTEST_EXIT=1`, 9.46s). Overall max_abs_err =
+    1.997e+00, mean_abs_err = 3.972e-02 over 737,315 flows. Per-day-count max:
+    ACT/360 1.997e+00, ACT/365F 7.924e-01, 30/360 2.274e-13, 30E/360
+    2.274e-13, 30E/360 ISDA 5.312e-01 (mean 4.910e-04), ACT/ACT ISDA
+    7.944e-01. Worst case bond-09234: face=1000.0,
+    coupon_rate=0.1198221479241775, frequency=1, day_count='ACT/360',
+    issue=2024-09-03, maturity=2031-09-03, settle=2030-12-03; flow date
+    2028-09-03: ours=119.8221479241775 vs QL=121.81918372291366 (err 1.997e+00).
+23. **Diagnosis:** Our coupons are flat per period (`schedule.py`:
+    `notional * rate / frequency`); QuantLib's FixedRateBond computes
+    `rate * face * yearFraction(period)`. With annual rates the two agree only
+    when every period's year fraction equals 1/f. The 30/360 family satisfies
+    that on a day <= 28 grid (uniform 30-day steps) and passes at 2.3e-13.
+    ACT/360, ACT/365F and ACT/ACT ISDA never do (calendar periods are not
+    exactly 1/f of a year — e.g. bond-09234's annual period spans 366 actual
+    days across leap February 2028). 30E/360 ISDA diverges only on periods
+    starting on the last day of February, where D1 -> 30 makes yf != 1/f; the
+    counters themselves agree exactly there (finding 21), so the ISDA
+    divergence is purely rate semantics, not a day-count mismatch. Per-period
+    rates `rate/(f*yf_i)` would restore amount parity on all six day counts
+    (the construction `tests/test_pricing_parity.py` uses), but that
+    contradicts the owner's "annual RATES" decision — owner judgment needed.
+    No tolerance and no convention was changed; the failing test was not
+    committed, per the step protocol ("report the exact bond inputs and stop").
+
+## 2026-12-17 — Phase 2c-A (corrected): per-period coupon rates; cash-flow parity PASSES on all six day counts
+
+24. **What (owner correction; SUPERSEDES the "annual rates" decision behind
+    entries 22-23):** our coupons are flat `face * rate / f` per period, so
+    annual rates cannot reproduce them under QuantLib's
+    `rate * face * yearFraction(period)`. Final rule: pass PER-PERIOD rates
+    `rate_i = coupon_rate / (f * yf_i)`, where `yf_i` is OUR year fraction for
+    period i, computed by our own day-count module with the same ctx
+    `build_schedule` supplies (termination = maturity, frequency = f,
+    ref_start/ref_end = the period's own accrual span). QuantLib's counter is
+    never used to compute yf_i. This resolves the "owner judgment needed" flag
+    in entry 23; no tolerance and no convention was changed.
+25. **What:** rewrote `tests/test_ql_parity_scale.py` per the corrected
+    decisions — same corpus (10,000 seeded bullet bonds, seed 20261217, issue
+    day <= 28, maturity = issue + n whole coupon steps, day counts cycled
+    `i % 6`, settle drawn strictly between issue and maturity), plain-function
+    oracle, evaluation date restored in `finally`, termination-aware
+    30E/360 ISDA counter (finding 21). Cash-flow parity only; tolerance 1e-12;
+    no exclusions.
+    **Result: PASSED** (`PYTEST_EXIT=0`, 9.90 s, first attempt — under the
+    two-attempt limit). 737,315 flows compared. OVERALL max_abs_err =
+    2.274e-13, mean_abs_err = 2.987e-14. Per-day-count max errors are all
+    2.274e-13 (ACT/360, ACT/365F, 30/360, 30E/360, 30E/360 ISDA, ACT/ACT
+    ISDA; bonds 1667/1667/1667/1667/1666/1666). Within CONVENTIONS §0.3.
+    Committed as `tests/test_ql_parity_scale.py` + this log, nothing else.
