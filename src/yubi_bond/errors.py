@@ -15,6 +15,10 @@ class ScheduleError(YubiError):
     """The schedule cannot be built for this instrument (bad dates/grid)."""
 
 
+class CalendarCoverageError(YubiError):
+    """A date falls outside a calendar's supported year range."""
+
+
 class PricingError(YubiError):
     """Pricing is undefined for these inputs (bad settle date, non-finite or
     too-negative yield, settlement outside the tradeable window)."""

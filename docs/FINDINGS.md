@@ -57,3 +57,19 @@ From AI_AUDIT_LOG.md entries 21–28 only; one bullet per finding (found / verif
   maturity), tol 1e-12, no exclusions, all six day counts — max 2.274e-13 / 737,315 flows.
   Prices (dirty/accrued/clean@y*): owner-scoped to 30/360 + 30E/360 only (3,334 bonds;
   day≠31/day=31 groups: 1629+38 and 1636+31), tol 1e-8 after per-100 normalization.
+
+## Calendar rules (Step 1b-2, entries 44–49)
+
+- **US and TARGET settlement calendars.** Registered in
+  src/yubi_bond/calendars.py through the unchanged Calendar protocol; rule
+  primitives in src/yubi_bond/holiday_rules.py (stdlib only): Gauss Gregorian
+  Easter computus (verified against QuantLib TARGET for every year
+  2002–2199), nth/last-weekday helpers, US weekend-observation rule
+  (Sat → prev Fri, Sun → next Mon, crossing month/year boundaries). "US" =
+  federal-holiday settlement calendar matching ql.UnitedStates(Settlement) —
+  chosen over FederalReserve because QL's FederalReserve omits Saturday→Friday
+  moves; Juneteenth observed from 2022 (QL gate). "TARGET" = euro settlement
+  calendar matching ql.TARGET(): New Year, Good Friday, Easter Monday, May 1,
+  Dec 25/26, no observation. Coverage 2002–2200; outside raises
+  CalendarCoverageError. QuantLib parity: 21,550 dates per calendar
+  (2002-01-01..2060-12-31), 0 mismatches both — first attempt.
