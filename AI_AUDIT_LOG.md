@@ -493,3 +493,45 @@ Dates are IST (UTC+05:30).
     carries along the still-uncommitted rel_tol tightening from the prior step,
     same file) and AI_AUDIT_LOG.md only.  tests/test_pricing_parity.py remains
     dirty and uncommitted, as before.
+
+## 2026-12-18 — Step 3a: ex-coupon and negative-coupon edge-case tests
+
+35. **What:** Added tests/test_ex_coupon.py (six tests pinning the CONVENTIONS
+    §3 ex-coupon rule per the owner's final decisions) and
+    tests/test_negative_coupon.py (five tests for coupon_rate < 0).  Ex tests:
+    (1) settlement strictly inside [next-ex, next) gives in_ex True and a
+    negative accrued equal to -coupon*D(settle,next)/D(prev,next), expected
+    computed in-test from build_schedule + daycount.get; (2) dirty equals an
+    independently recomputed discounted sum with the next coupon excluded,
+    first included flow is periods[i+1].accrual_end, exactly one fewer flow
+    than ex=0, and clean = dirty - accrued still holds; (3) settlement one day
+    before the window starts is normal (in_ex False, positive accrued, next
+    coupon included); (4) boundary days per the documented rule — the window
+    is half-open [next-ex, next): settle == next-ex is inside (negative
+    accrued by formula, coupon excluded), while settle == next rolls into the
+    next period first (prev == old next, accrued == 0.0 exactly, following
+    coupon included); (5) ex=0 is bitwise-identical to the default call
+    (dirty/clean/accrued/flows), in_ex False, coupon included; (6) Newton round
+    trip with the ex period active converges to y* = 0.0537 within 1e-10 and
+    the repriced dirty matches with the flow set still excluding the next
+    coupon.  Negative tests: rate -0.04 accepted at construction; every
+    schedule coupon_amount < 0; final period nets positive (coupon +
+    redemption); mid-period accrued lies strictly between the coupon amount
+    and 0; dirty equals an independent schedule+day-count sum and the flow
+    (date, amount) structure matches periods[i:]; round trip at y* = 0.05
+    converges within 1e-10; dirty strictly decreases over yields -0.02..0.10
+    (13 points).  All settlements and prev/next are derived from
+    build_schedule in-test — no hand-picked dates, no hand arithmetic.
+    Tolerances: 1e-12 float comparison (cash-flow parity convention) and 1e-10
+    round trip (invariant convention); none new or loosened.
+
+36. **Result: PASS on the first attempt.**
+    `.venv/bin/python -m pytest tests/test_ex_coupon.py tests/test_negative_coupon.py -q`
+    printed "........... [100%] / 11 passed in 0.06s".  No src/ change was
+    needed — no test exposed a bug, so the "report before changing src/"
+    branch never triggered.
+
+37. **Commit scope:** committing tests/test_ex_coupon.py,
+    tests/test_negative_coupon.py and AI_AUDIT_LOG.md only.
+    tests/test_pricing_parity.py remains dirty and uncommitted, as before
+    (docs/FEATURES.html and docs/site/ remain untracked).
