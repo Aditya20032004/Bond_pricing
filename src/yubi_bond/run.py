@@ -45,10 +45,17 @@ OUT_DIR = ROOT / "out"
 # Self-check tolerances, chosen from measured corpus behaviour (no hand math):
 #   (dirty - accrued) + accrued == dirty holds only to ~1 ulp in float64
 #   (measured worst 2.3e-13 on the default corpus; 50/10000 bonds differ at
-#   exact equality), so the identity is checked with isclose.  The round-trip
-#   tolerance has ~9 orders of magnitude of measured margin (worst 1.8e-15).
-IDENTITY_REL_TOL = 1e-9
-IDENTITY_ABS_TOL = 1e-9
+#   exact equality), so the identity is checked with isclose.  Check 1's rel_tol
+#   is tightened to 1e-12 (owner decision, parity-consistent); abs_tol is
+#   tightened to 1e-11 in step with it, because for prices below 1000 the rel
+#   term (1e-12 * max(|dirty|, |clean+accrued|)) is under 1e-9, so an abs_tol
+#   of 1e-9 alone would decide isclose everywhere and the tightened rel_tol
+#   would never bind.  At 1e-11 both terms are meaningful across the corpus
+#   price range, and the worst measured float noise (2.3e-13) still passes with
+#   over 40x margin.  The round-trip tolerance has ~9 orders of magnitude of
+#   measured margin (worst 1.8e-15).
+IDENTITY_REL_TOL = 1e-12
+IDENTITY_ABS_TOL = 1e-11
 ROUNDTRIP_TOL = 1e-6
 ROUNDTRIP_SAMPLE = 1000      # PHASE 6a decision: seeded sample of 1,000 bonds
 ROUNDTRIP_SEED = 54321       # fixed -> the sample itself is deterministic

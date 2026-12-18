@@ -472,3 +472,24 @@ Dates are IST (UTC+05:30).
       counts.  Committed with this log entry: tests/test_ql_parity_scale.py
       + AI_AUDIT_LOG.md.  src/yubi_bond/run.py and tests/test_pricing_parity.py
       were already dirty before this step and are left untouched/uncommitted.
+
+## 2026-12-18 — Step 2c-C: identity abs_tol tightened to 1e-11; make run PASSES on the 10,000-bond corpus
+
+32. **What:** Step 2c-C set `IDENTITY_ABS_TOL = 1e-11` in src/yubi_bond/run.py
+    (keeping `IDENTITY_REL_TOL = 1e-12`), with the comment updated to explain
+    why: for prices below 1000 the rel term (1e-12 * max(|dirty|,
+    |clean+accrued|)) is under 1e-9, so an abs_tol of 1e-9 alone decided
+    `math.isclose` everywhere and the tightened rel_tol never bound.  The
+    default corpus dirty range is [0.76, 4378.27], so most bonds sat in the
+    regime where the old abs_tol dominated the check.
+33. **Result: PASS.**  Measured worst identity error on the default corpus
+    (10,000 bonds, seed 12345): 2.274e-13 (bond-09398); 0 bonds exceed the new
+    abs_tol of 1e-11 — measured margin over worst noise ≈ 44x.  `make run`
+    exit 0: all five self-checks PASS (dirty == clean + accrued; accrued in
+    [0, coupon]; price decreases at +1 bp; yield round trip on the 1,000-bond
+    seeded sample; identical-runs hash), total 12.14s, batch sha256
+    909b62e29dfd4767...
+34. **Commit scope:** committed src/yubi_bond/run.py (the abs_tol change, which
+    carries along the still-uncommitted rel_tol tightening from the prior step,
+    same file) and AI_AUDIT_LOG.md only.  tests/test_pricing_parity.py remains
+    dirty and uncommitted, as before.
