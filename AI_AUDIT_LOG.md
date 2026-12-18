@@ -366,3 +366,109 @@ Dates are IST (UTC+05:30).
     2.274e-13 (ACT/360, ACT/365F, 30/360, 30E/360, 30E/360 ISDA, ACT/ACT
     ISDA; bonds 1667/1667/1667/1667/1666/1666). Within CONVENTIONS §0.3.
     Committed as `tests/test_ql_parity_scale.py` + this log, nothing else.
+
+## 2026-12-18 — Phase 2c-B: dirty/accrued/yield parity at scale; QuantLib's yield-based pricing diverges from our convention for 30/360 bonds settling on the 31st
+
+26. **What:** Step 2c-B ran `tests/test_ql_parity_scale.py -s` — same corpus as
+    2c-A (10,000 seeded bullet bonds, seed 20261217), extended with dirty /
+    accrued / clean-at-y* parity scoped by owner decision to `30/360` +
+    `30E/360` only (3,334 bonds), normalized per-100 face (`price * 100 / face`),
+    absolute tolerance 1e-8, no exclusions. Yield parity via round trip only:
+    price at the coupon-rate yield, solve our own y* on our dirty, compare QL's
+    clean at y* with our clean at y*; QuantLib's bondYield is never called.
+    **Result: FAILED** (`PYTEST_EXIT=1`, `1 failed, 2 passed in 14.60s`).
+    - 2c-A cash-flow parity unchanged: PASS — OVERALL max_abs_err 2.274e-13,
+      737,315 flows, all six day counts.
+    - Scale check PASS (printed): QL dirty ≈ 100.61922463256 for face 1000 and
+      face 100 (ratios 10.0 / 1.0) → QL quotes per 100 of face; the prescribed
+      normalization `price * 100 / face` confirmed by measurement.
+    - Accrued parity PASSES on both day counts: max 1.243e-14 (30/360),
+      1.199e-14 (30E/360).
+    - 30E/360 dirty and clean@y* PASS: max 3.226e-12 / 3.212e-12 ≤ 1e-8.
+    - 30/360 dirty and clean@y* FAIL: max 3.337e-02 (mean 3.643e-04) > 1e-8.
+      Worst bond-07406: face=100.0, coupon_rate=0.11869161753686341,
+      frequency=2, day_count='30/360', issue=2027-01-22, maturity=2051-01-22,
+      settle=2039-05-31; dirty: ours(normalized)=104.18486279413302 vs
+      QL=104.21823713551194; clean@y*: ours=99.93174649906209 vs
+      QL=99.96512084044099 (both abs err 3.337e-02 — identical, because
+      accrued matches exactly and shifts clean by the same amount).
+    - Solver failures: 0 (round trip converged on every in-scope bond).
+
+27. **Diagnosis (verified by probe, not assumed):** the failure class is exactly
+    {day_count='30/360' AND settlement day-of-month = 31}: 38 of the 1,667
+    30/360 bonds settle on day 31, and the day-31 bucket's max error is
+    3.337e-02 while every other 30/360 settle-day bucket passes at
+    ≤ 3.695e-12; ALL 30E/360 bonds pass including the 31 that settle on
+    day 31 (≤ 3.226e-12). Corpus reproduction verified field-by-field: the
+    probe regenerated the corpus through the test module's OWN generator
+    (`import test_ql_parity_scale; T._make_bond` with `T.SEED`), and
+    corpus[7406] matches pytest's reported bond-07406 inputs exactly.
+    Mechanism: QL's dirtyPrice = ours(normalized) × (1 + y/f)^(f/360) — every
+    discount interval is shortened by exactly 1/360 year, i.e. QL's yield-based
+    pricing helpers apply the UNADJUSTED D1=31 in the discount exponent under
+    BondBasis, while QuantLib's own Thirty360(BondBasis) counter — and our
+    engine per CONVENTIONS §1.2/§3 — adjusts D1 31→30 (counter-level agreement
+    verified at 1e-12 including day-31 pairs: `tests/test_daycount_parity.py`
+    grid days {1,15,28,29,30,31} over 2015–2030, plus the manual-PV probe).
+    The Eurobond pricing path is counter-consistent, and accrued is unaffected
+    (coupon dates ≤ 28 → no adjustment on either side). Predicted worst-case
+    error P·ln(1+y/f)·f/360 ≈ 0.0334 matches the observed 3.337e-02. This is a
+    QuantLib-side divergence in its yield-based pricing helpers for day-31
+    BondBasis settlements — not an engine bug and not a test-construction bug;
+    no second attempt can change the outcome within the fixed constraints
+    (tolerance 1e-8, conventions unchanged, scope fixed by name). Per the step
+    protocol: tolerance and conventions untouched, failing test NOT committed
+    (precedent: entries 22–23), exact inputs reported above, STOP. Owner
+    decision needed for the next step. The test file and this log entry remain
+    uncommitted in the working tree pending that decision.
+
+28. **STEP 2c-B finished (owner decision, final -- two-group rule): PASS.**
+    Implemented in tests/test_ql_parity_scale.py::test_dirty_accrued_yield_parity
+    (replaces the direct-comparison version of entry 26). Scope still fixed by
+    name to 30/360 + 30E/360; tolerance unchanged (1e-8 after per-100
+    normalization); CONVENTIONS 1.2/3 untouched.
+    - Two-group rule applied to BOTH day counts: settle day != 31 compares
+      dirty and clean@y* directly against QL's bond.dirtyPrice / cleanPrice;
+      settle day == 31 compares against a manual oracle -- QL's future cash
+      flows (bond.cashflows(); method names confirmed via a dir(bond) probe:
+      cashflows / cf.date / cf.amount; the counter exposes yearFraction), each
+      discounted as CF * (1 + y/f)**(-f * yf) with yf = the QL counter's
+      yearFraction(settlement, cf date).  Accrued compared directly in both
+      groups.  Yield check in both groups: oracle clean at our solved y*
+      (direct, or manual = per-100 oracle dirty at y* minus the per-100 QL
+      accrued) vs our clean at y*, tol 1e-8.  Solver failures are counted and
+      the first 5 IDs printed; not test failures.
+    - New probe findings (not in entries 26-27): QL cash-flow AMOUNTS are
+      currency-scale (face-1000 bond -> first coupon ~25.0, redemption
+      1000.0) while QL pricing methods quote per 100 of face (scale check
+      reprinted: face-1000 QL accrued=0.625 vs our 6.25); and cashflows() is
+      NOT filtered by the evaluation date -- it returns the whole schedule,
+      so the oracle filters cf.date() > settle itself (day-31 settlements can
+      never equal a coupon date when the issue day <= 28, so strict-after has
+      no boundary case).  An intermediate run that subtracted the per-100 QL
+      accrued from the currency-scale oracle BEFORE normalizing failed
+      clean@y* at ~6.5 (worst bond-07736 / bond-07791); fixed by normalizing
+      the oracle first.
+    - Result (pytest -s, whole file: 3 passed in 14.52s, PYTEST_EXIT=0).
+      Group sizes (day!=31 + day==31): 30/360 = 1629 + 38; 30E/360 = 1636
+      + 31.  Max abs err (mean), all <= 1e-8:
+      30/360 day!=31: dirty 3.695e-12 (1.628e-13), accrued 1.243e-14
+      (5.340e-15), clean@y* 3.695e-12 (1.632e-13).
+      30/360 day==31 (manual oracle): dirty 1.961e-12 (2.098e-13), accrued
+      1.038e-14 (5.415e-15), clean@y* 1.947e-12 (2.105e-13) -- the entry-26
+      failure class (max 3.337e-02) is gone.
+      30E/360 day!=31: dirty 3.226e-12 (1.629e-13), accrued 1.199e-14
+      (5.568e-15), clean@y* 3.212e-12 (1.643e-13).
+      30E/360 day==31: dirty 9.663e-13 (1.449e-13), accrued 1.044e-14
+      (5.957e-15), clean@y* 9.521e-13 (1.485e-13).
+      Solver failures: 0.  Printed example (first 30/360 day-31 bond):
+      bond-00050 face=100.0 coupon_rate=0.02697125673355221 frequency=2
+      issue=2022-08-02 maturity=2036-08-02 settle=2028-03-31: QL
+      dirtyPrice=100.44004028520303 vs manual oracle=100.43256586764198
+      (abs diff 7.474e-03) -- the D1=31 exponent quirk of QL's pricing
+      helpers from entries 26-27; our side matches the oracle (dirty parity
+      1.961e-12 in that group).
+    - 2c-A cash-flow parity unchanged: OVERALL max 2.274e-13, all six day
+      counts.  Committed with this log entry: tests/test_ql_parity_scale.py
+      + AI_AUDIT_LOG.md.  src/yubi_bond/run.py and tests/test_pricing_parity.py
+      were already dirty before this step and are left untouched/uncommitted.
