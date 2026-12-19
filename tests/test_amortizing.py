@@ -12,18 +12,33 @@ Covers:
 - Accrued within [0, coupon_i]
 - Batch result equals scalar result for mixed corpus
 - Invalid custom fractions raise ValueError
+
+PHASE 2b amendment (owner decisions, final):
+- principal_fractions must be empty for bullet and equal
+- fraction count must equal the number of schedule periods
+- ex-coupon inside the window excludes coupon AND principal on that date
+- batch == scalar on a generated mixed corpus with amortizing_share=0.3
+- default corpus hash unchanged vs AI_AUDIT_LOG.md entry 19
 """
 from __future__ import annotations
 
+import hashlib
+import json
 import math
-from datetime import date
+import subprocess
+from datetime import date, timedelta
+from pathlib import Path
 
 import pytest
 
+from yubi_bond.corpus import generate
+from yubi_bond.daycount import get as get_daycount
 from yubi_bond.model import Instrument
 from yubi_bond.schedule import build_schedule
 from yubi_bond.pricing import price
 from yubi_bond.batch import batch_price, verify_fast_path_matches_scalar
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_equal_scheme_principal_sums_to_face():
@@ -347,3 +362,195 @@ def test_invalid_custom_fractions_raise_value_error():
             amortization="custom",
             # principal_fractions not provided
         )
+
+
+# --------------------------------------------------------------------------- #
+# PHASE 2b amendment additions (owner decisions pinned; see AI_AUDIT_LOG.md)
+# --------------------------------------------------------------------------- #
+
+TOL = 1e-12  # float64 value comparison (repo convention, matches parity tests)
+
+
+def test_bullet_and_equal_reject_nonempty_fractions():
+    """Pinned decision: principal_fractions must be empty for bullet/equal."""
+    with pytest.raises(ValueError):
+        Instrument(
+            face=100.0,
+            coupon_rate=0.05,
+            issue_date=date(2020, 1, 1),
+            maturity_date=date(2023, 1, 1),
+            frequency=1,
+            amortization="bullet",
+            principal_fractions=(1.0,),
+        )
+    with pytest.raises(ValueError):
+        Instrument(
+            face=100.0,
+            coupon_rate=0.05,
+            issue_date=date(2020, 1, 1),
+            maturity_date=date(2023, 1, 1),
+            frequency=1,
+            amortization="equal",
+            principal_fractions=(0.5, 0.5),
+        )
+
+
+def test_custom_fraction_count_mismatch_raises_in_schedule_builder():
+    """Fraction count must equal the number of schedule periods.
+
+    The check lives in the schedule builder (model validation only checks
+    sum >= 0 and sum == 1.0), so (0.5, 0.5) passes the model and must raise
+    ValueError from build_schedule on a 3-period instrument.
+    """
+    inst = Instrument(
+        face=100.0,
+        coupon_rate=0.05,
+        issue_date=date(2020, 1, 1),
+        maturity_date=date(2023, 1, 1),
+        frequency=1,
+        amortization="custom",
+        principal_fractions=(0.5, 0.5),  # sums to 1.0; wrong COUNT for 3 periods
+    )
+    with pytest.raises(ValueError):
+        build_schedule(inst)
+
+
+def _amort_ex_expected(inst, settle, ex_coupon_days, yield_):
+    """Independent CONVENTIONS §3 recomputation from schedule + day-count only.
+
+    Helper copied from tests/test_ex_coupon.py (never calls settle_flows/
+    price), with the amortizing extension of the pinned rule: when in_ex,
+    the flow paid at `next` — coupon_i AND principal_i — is excluded, and
+    accrued is -(coupon_i * D(settle, next) / D(prev, next)).
+    """
+    periods = build_schedule(inst)
+    i = next(k for k, p in enumerate(periods) if p.accrual_start <= settle < p.accrual_end)
+    prev, next_ = periods[i].accrual_start, periods[i].accrual_end
+    dc = get_daycount(inst.day_count)
+    ctx = {
+        "frequency": inst.frequency,
+        "termination": inst.maturity_date,
+        "ref_start": prev,
+        "ref_end": next_,
+    }
+    w = dc.year_fraction(settle, next_, **ctx) / dc.year_fraction(prev, next_, **ctx)
+    coupon = periods[i].coupon_amount
+    in_ex = (
+        ex_coupon_days > 0
+        and next_ < inst.maturity_date
+        and (next_ - timedelta(days=ex_coupon_days)) <= settle < next_
+    )
+    if in_ex:
+        accrued = -coupon * dc.year_fraction(settle, next_, **ctx) / dc.year_fraction(prev, next_, **ctx)
+        start = i + 1
+    else:
+        accrued = coupon * dc.year_fraction(prev, settle, **ctx) / dc.year_fraction(prev, next_, **ctx)
+        start = i
+    b = 1.0 + yield_ / inst.frequency
+    dirty = sum(
+        (periods[j].coupon_amount + periods[j].principal) * b ** (-(w + (j - i)))
+        for j in range(start, len(periods))
+    )
+    return {"i": i, "in_ex": in_ex, "accrued": accrued, "dirty": dirty,
+            "excluded_flow": periods[i].coupon_amount + periods[i].principal}
+
+
+def test_ex_coupon_amortizing_excludes_coupon_and_principal():
+    """Settlement inside the ex window excludes BOTH coupon_i and principal_i.
+
+    Owner decision (final): with ex-coupon active and settlement inside the
+    ex window, the next coupon AND the principal paid on that date are both
+    excluded.  An engine excluding only the coupon would be off by the PV of
+    principal_i (measured ~166.55 on this face-1000 fixture) — far outside
+    TOL — so this test pins the full-flow exclusion.
+    """
+    inst = Instrument(
+        face=1000.0,
+        coupon_rate=0.06,
+        issue_date=date(2024, 1, 15),
+        maturity_date=date(2027, 1, 15),
+        frequency=2,
+        day_count="30/360",
+        amortization="equal",
+    )
+    periods = build_schedule(inst)
+    i = len(periods) - 2                    # non-final period -> genuine coupon date
+    next_ = periods[i].accrual_end
+    ex_days = 10
+    settle_in = next_ - timedelta(days=ex_days // 2)   # strictly inside [next-ex, next)
+    assert periods[i].accrual_start <= settle_in < next_
+
+    exp = _amort_ex_expected(inst, settle_in, ex_days, 0.05)
+    assert exp["in_ex"] is True             # fixture really exercises the window
+
+    pr = price(inst, settle_in, 0.05, ex_coupon_days=ex_days)
+    assert math.isclose(pr.dirty, exp["dirty"], rel_tol=TOL)
+    assert math.isclose(pr.accrued, exp["accrued"], rel_tol=TOL)
+    assert pr.accrued < 0.0                 # ex-coupon accrued is negative by the rule
+
+
+def test_batch_equals_scalar_mixed_corpus_share_03():
+    """Batch == scalar on a generated mixed corpus (amortizing_share=0.3).
+
+    Amortizing bonds route through the scalar path (Phase 2b decision), so
+    their dirty prices are bit-identical to scalar.  Bullet bonds use the
+    NumPy fast path, which can differ from the scalar sum in the last bits
+    on long-flow corpus draws (measured <= 2.9e-14 on this seed), so the
+    all-bond comparison uses the repo's 1e-12 value tolerance.
+    """
+    bonds = generate(40, seed=20261219, amortizing_share=0.3)
+    equal_count = sum(1 for b in bonds if b["amortization"] == "equal")
+    assert 0 < equal_count < len(bonds)     # genuinely mixed
+    insts = [
+        Instrument(
+            face=float(b["face"]),
+            coupon_rate=float(b["coupon_rate"]),
+            issue_date=date.fromisoformat(b["issue_date"]),
+            maturity_date=date.fromisoformat(b["maturity_date"]),
+            frequency=int(b["frequency"]),
+            day_count=b["day_count"],
+            amortization=b["amortization"],
+        )
+        for b in bonds
+    ]
+    settlements = [date.fromisoformat(b["settlement_date"]) for b in bonds]
+    yields = [b["yield"] for b in bonds]
+
+    batch_results = batch_price(insts, settlements, yields)
+    scalar_results = [
+        price(inst, settle, y) for inst, settle, y in zip(insts, settlements, yields)
+    ]
+
+    for b, br, sr in zip(bonds, batch_results, scalar_results):
+        assert math.isclose(br.dirty, sr.dirty, rel_tol=TOL)
+        assert br.accrued == sr.accrued     # batch computes accrued scalar-side
+        if b["amortization"] == "equal":
+            assert br.dirty == sr.dirty     # scalar routing -> bit-identical
+
+
+def test_default_corpus_hash_unchanged():
+    """Default corpus keeps the hashes recorded in AI_AUDIT_LOG.md entry 19.
+
+    Owner decision (final): amortizing_share defaults to 0.0 and the
+    per-bond draw is skipped at 0.0, so the default corpus stays the
+    pre-Phase-2b bullet corpus.  The two values below are verbatim from
+    entry 19; entry 20 recorded different values for the old 0.2 default,
+    which this amendment supersedes.  `make run` must also exit 0 (all five
+    self-checks pass on the default corpus).
+    """
+    proc = subprocess.run(
+        ["make", "run"],
+        cwd=REPO_ROOT,
+        capture_output=True,
+        text=True,
+        timeout=300,
+    )
+    assert proc.returncode == 0, (
+        f"make run failed (exit {proc.returncode}):\n{proc.stdout}\n{proc.stderr}"
+    )
+    report_sha = hashlib.sha256(
+        (REPO_ROOT / "out" / "report.html").read_bytes()
+    ).hexdigest()
+    assert report_sha == "d7a0084bc6dca355d10ed7173c5731a73c6184055395d875bcf4e0cb0fd4bdb4"
+    timing = json.loads((REPO_ROOT / "out" / "timing.json").read_text())
+    assert timing["batch_sha256"] == "c681d1299ddba4c528a0aed20c5fe936c9132b152db317188df46d8b66e71a2b"

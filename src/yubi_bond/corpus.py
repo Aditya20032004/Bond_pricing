@@ -15,9 +15,12 @@ Fields per bond (PHASE 6a decisions):
   yield           -1% .. 15% (uniform)
 
 PHASE 2b addition:
-  amortization    "equal" for a fraction ``amortizing_share`` (default 0.2)
-                  of bonds, "bullet" otherwise.  This changes the default
-                  corpus, so previously recorded output hashes are superseded.
+  amortization    "equal" for a fraction ``amortizing_share`` of bonds,
+                  "bullet" otherwise.  The default is 0.0, so the default
+                  corpus stays bullet-only and the output hashes recorded
+                  in AI_AUDIT_LOG.md entry 19 remain valid; at share 0.0 the
+                  per-bond amortization draw is skipped entirely, keeping the
+                  seeded RNG stream identical to the pre-Phase-2b generator.
 """
 from __future__ import annotations
 
@@ -29,7 +32,7 @@ from .daycount import list_day_counts
 
 DEFAULT_N = 10000
 DEFAULT_SEED = 12345
-DEFAULT_AMORTIZING_SHARE = 0.2
+DEFAULT_AMORTIZING_SHARE = 0.0
 
 FACES = (100.0, 1000.0)
 FREQUENCIES = (1, 2, 4, 12)
@@ -72,7 +75,9 @@ def generate(
         coupon_rate = rng.uniform(COUPON_MIN, COUPON_MAX)
         frequency = rng.choice(FREQUENCIES)
         day_count = rng.choice(day_counts)
-        amortizing = rng.random() < amortizing_share
+        # Share 0.0 skips the draw entirely so the default corpus keeps the
+        # exact pre-Phase-2b RNG stream (recorded hashes stay valid).
+        amortizing = amortizing_share > 0.0 and rng.random() < amortizing_share
         issue = _ISSUE_START + timedelta(days=rng.randrange(_ISSUE_WINDOW_DAYS))
         maturity = _add_years(issue, rng.randint(TERM_MIN_YEARS, TERM_MAX_YEARS))
         span_days = (maturity - issue).days

@@ -98,3 +98,9 @@ class Instrument:
             total = sum(self.principal_fractions)
             if abs(total - 1.0) > 1e-12:
                 raise ValueError(f"principal_fractions must sum to 1.0 within 1e-12, got {total}")
+        else:
+            # Pinned Phase 2b decision: bullet and equal carry no fractions.
+            if self.principal_fractions:
+                raise ValueError(
+                    "principal_fractions must be empty when amortization is not 'custom'"
+                )
