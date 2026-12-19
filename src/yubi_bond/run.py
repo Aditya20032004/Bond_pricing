@@ -236,7 +236,10 @@ def main(argv=None) -> int:
         print(f"pricing failed: {type(exc).__name__}: {exc}", file=sys.stderr)
         return 1
     price_s = time.perf_counter() - t0
-    path = "numpy fast path" if _batch.np is not None else "scalar reference"
+    if _batch.np is None or _batch.bullet_dirty is None:
+        path = "scalar fallback"
+    else:
+        path = "numba kernel"
     print(f"price: {len(results)} bonds via {path} in {price_s:.2f}s")
 
     batch_results = _batch_results(corpus, results)

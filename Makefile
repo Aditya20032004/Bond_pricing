@@ -8,7 +8,7 @@ PY   := $(VENV)/bin/python
 # `python -m yubi_bond.cli` / `python -m yubi_bond.report` resolve.
 export PYTHONPATH := $(CURDIR)/src
 
-.PHONY: venv deps run report test clean
+.PHONY: venv deps run report test bench clean
 
 venv:
 	@if test -x $(PY); then \
@@ -44,6 +44,13 @@ report: venv deps
 
 test: venv deps
 	$(PY) -m pytest tests/ -q
+
+# make bench: PHASE 6 benchmarks — array kernel throughput,
+# end-to-end pipeline split, scalar latency, per-bond scaling.
+# Writes out/bench.json + out/bench.md. `make run` never runs
+# the benchmark (separate target).
+bench: venv deps
+	$(PY) bench/run_bench.py
 
 clean:
 	rm -rf $(VENV) .pytest_cache .hypothesis out
