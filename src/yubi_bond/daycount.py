@@ -52,6 +52,14 @@ class DayCount:
 
 _REGISTRY: Dict[str, DayCount] = {}
 
+# Names registered at module load; these cannot be unregistered — same rule
+# as the yield-convention and instrument-type registries (yields.py /
+# instruments.py). String literals mirror the siblings' built-in name tuples.
+_BUILTINS = (
+    "ACT/360", "ACT/365F", "30/360", "30E/360",
+    "30E/360 ISDA", "ACT/ACT ISDA", "ACT/ACT ICMA",
+)
+
 
 def register(dc: DayCount) -> None:
     if not isinstance(dc, DayCount) or not dc.name:
@@ -60,8 +68,15 @@ def register(dc: DayCount) -> None:
 
 
 def unregister(name: str) -> None:
-    """Remove a registered day count by name (no-op if absent)."""
-    _REGISTRY.pop(name, None)
+    """Remove a custom day count by name.
+
+    Built-in names CANNOT be unregistered (same rule as yields.py and
+    instruments.py); removing an unknown name raises KeyError — the same
+    typed miss as get().
+    """
+    if name in _BUILTINS:
+        raise ValueError(f"built-in day count {name!r} cannot be unregistered")
+    del _REGISTRY[name]  # KeyError for unknown names (typed miss, like get)
 
 
 def get(name: str) -> DayCount:

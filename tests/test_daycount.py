@@ -243,6 +243,43 @@ def test_registry_clean_after_custom():
     assert "ACT/364" not in dc.list_day_counts()
 
 
+def test_builtin_cannot_be_unregistered():
+    # same rule as the yields.py / instruments.py registries
+    builtins = (
+        "ACT/360", "ACT/365F", "30/360", "30E/360",
+        "30E/360 ISDA", "ACT/ACT ISDA", "ACT/ACT ICMA",
+    )
+    for name in builtins:
+        with pytest.raises(ValueError):
+            dc.unregister(name)
+    # the failed attempts changed nothing
+    assert set(dc.list_day_counts()) == set(builtins)
+
+
+def test_custom_registration_can_be_unregistered():
+    class Act364Custom(dc.DayCount):
+        name = "ACT/364-X"
+
+        def year_fraction(self, d1, d2, **ctx):
+            return dc.actual_days(d1, d2) / 364.0
+
+    custom = Act364Custom()
+    dc.register(custom)
+    assert dc.get("ACT/364-X") is custom
+    dc.unregister("ACT/364-X")  # custom removal still works
+    assert "ACT/364-X" not in dc.list_day_counts()
+    with pytest.raises(KeyError):
+        dc.get("ACT/364-X")
+
+
+def test_unregister_unknown_name_raises_keyerror_like_get():
+    with pytest.raises(KeyError) as unreg_miss:
+        dc.unregister("no_such_day_count")
+    with pytest.raises(KeyError) as get_miss:
+        dc.get("no_such_day_count")
+    assert type(unreg_miss.value) is type(get_miss.value)
+
+
 # ------------------------------------------------------------------ properties
 dates = st.dates(min_value=D(2000, 1, 1), max_value=D(2030, 12, 31))
 
