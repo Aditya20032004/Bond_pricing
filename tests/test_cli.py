@@ -234,3 +234,93 @@ def test_invalid_format_choice_is_exit_2(tmp_path, capsys):
     assert code == 2
     assert err.startswith("error:")
     assert "Traceback" not in err
+
+
+# --------------------------------------------------------------------------- #
+# PHASE 5c: optional "type" and "yield_convention" spec fields
+# --------------------------------------------------------------------------- #
+def test_price_accepts_type_and_yield_convention(tmp_path, capsys):
+    from yubi_bond.yields import get as get_convention
+
+    base = _write_spec(tmp_path, "base.json")
+    code, out, err = _invoke(capsys, ["price", base, "--format", "json"])
+    assert code == 0
+    base_dirty = json.loads(out)["dirty"]
+
+    # explicit defaults are identical to omitting the fields
+    path = _write_spec(tmp_path, "defaults.json", type="fixed_rate",
+                       yield_convention="street")
+    code, out, err = _invoke(capsys, ["price", path, "--format", "json"])
+    assert code == 0
+    assert json.loads(out)["dirty"] == base_dirty
+
+    # an equivalent effective-annual yield prices the same bond at 1e-10
+    y_ea = get_convention("effective_annual").from_street(0.05, 2)
+    path = _write_spec(tmp_path, "ea.json", **{"yield": y_ea},
+                       yield_convention="effective_annual")
+    code, out, err = _invoke(capsys, ["price", path, "--format", "json"])
+    assert code == 0
+    assert abs(json.loads(out)["dirty"] - base_dirty) <= 1e-10
+
+
+def test_zero_coupon_type_forces_zero_and_rejects_nonzero(tmp_path, capsys):
+    path = _write_spec(tmp_path, "zc.json", type="zero_coupon", coupon_rate=0.0)
+    code, out, err = _invoke(capsys, ["price", path, "--format", "json"])
+    assert code == 0
+    payload = json.loads(out)
+    assert payload["coupon_rate"] == 0.0
+
+    # identical to a fixed_rate bond with coupon_rate 0.0 (forced, not special-cased)
+    ref = _write_spec(tmp_path, "zc_ref.json", coupon_rate=0.0)
+    code2, out2, _ = _invoke(capsys, ["price", ref, "--format", "json"])
+    assert code2 == 0
+    assert payload["dirty"] == json.loads(out2)["dirty"]
+
+    # a nonzero coupon_rate is rejected: exit 2, one clear line
+    bad = _write_spec(tmp_path, "zc_bad.json", type="zero_coupon", coupon_rate=0.05)
+    code3, _, err3 = _invoke(capsys, ["price", bad])
+    assert code3 == 2
+    assert err3.startswith("error:")
+    assert "zero_coupon" in err3
+    assert len(err3.strip().splitlines()) == 1
+
+
+def test_unknown_type_is_exit_2(tmp_path, capsys):
+    path = _write_spec(tmp_path, "bad_type.json", type="swaption")
+    code, out, err = _invoke(capsys, ["price", path])
+    assert code == 2
+    assert err.startswith("error:")
+    assert "unknown instrument type" in err
+    assert "Traceback" not in err
+
+
+def test_unknown_yield_convention_is_exit_2(tmp_path, capsys):
+    path = _write_spec(tmp_path, "bad_conv.json", yield_convention="magic")
+    code, out, err = _invoke(capsys, ["price", path])
+    assert code == 2
+    assert err.startswith("error:")
+    assert "unknown yield convention" in err
+    assert "Traceback" not in err
+
+
+def test_yield_subcommand_round_trips_through_convention(tmp_path, capsys):
+    base = _write_spec(tmp_path, "base.json")
+    code, out, err = _invoke(capsys, ["price", base, "--format", "json"])
+    assert code == 0
+    target = json.loads(out)["dirty"]
+
+    # solve under effective_annual; the reported yield is in that convention
+    conv_spec = _write_spec(tmp_path, "conv.json",
+                            yield_convention="effective_annual")
+    code, out, err = _invoke(
+        capsys, ["yield", conv_spec, "--price", repr(target), "--format", "json"]
+    )
+    assert code == 0
+    y_ea = json.loads(out)["yield"]
+
+    # re-pricing through the same convention recovers the target at 1e-10
+    re_spec = _write_spec(tmp_path, "re.json", **{"yield": y_ea},
+                          yield_convention="effective_annual")
+    code, out, err = _invoke(capsys, ["price", re_spec, "--format", "json"])
+    assert code == 0
+    assert abs(json.loads(out)["dirty"] - target) <= 1e-10

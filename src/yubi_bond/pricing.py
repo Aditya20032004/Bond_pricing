@@ -34,6 +34,7 @@ from .daycount import get as get_daycount
 from .errors import PricingError
 from .model import Instrument
 from .schedule import SchedulePeriod, build_schedule
+from .yields import get as get_yield_convention
 
 CENT = Decimal("0.01")
 
@@ -143,11 +144,19 @@ def price(
     settle: date,
     yield_: float,
     ex_coupon_days: int = 0,
+    yield_convention: str = "street",
 ) -> PriceResult:
-    """Price a bond at the given (annual) yield using CONVENTIONS §3."""
-    if not math.isfinite(yield_):
+    """Price a bond at the given (annual) yield using CONVENTIONS §3.
+
+    ``yield_`` is quoted under ``yield_convention`` (default "street").  The
+    convention converts it to the street yield y_s first; everything below
+    computes in the street yield exactly as before, so the default path is
+    bit-identical (street.to_street(y) returns y unchanged).
+    """
+    y_s = get_yield_convention(yield_convention).to_street(yield_, inst.frequency)
+    if not math.isfinite(y_s):
         raise PricingError(f"yield must be finite, got {yield_!r}")
-    b = 1.0 + yield_ / inst.frequency
+    b = 1.0 + y_s / inst.frequency
     if b <= 0.0:
         raise PricingError(
             f"yield {yield_} not allowed: 1 + yield/frequency must be > 0"

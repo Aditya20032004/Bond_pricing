@@ -19,6 +19,7 @@ from typing import Optional, Tuple
 from .errors import SolverError
 from .model import Instrument
 from .pricing import Flows, settle_flows
+from .yields import get as get_yield_convention
 
 TOL = 1e-12
 MAX_NEWTON_ITER = 100
@@ -159,15 +160,23 @@ def solve_yield(
     target_price: float,
     y0: float = 0.0,
     ex_coupon_days: int = 0,
+    yield_convention: str = "street",
 ) -> YieldResult:
     """Solve for the annual yield whose CONVENTIONS §3 dirty price equals
-    ``target_price`` at the given settlement."""
+    ``target_price`` at the given settlement.
+
+    ``y0`` stays a street-space seed and every iteration happens in the
+    street yield; only the reported result is converted from street into
+    ``yield_convention`` (default "street" -> bit-identical to before).  The
+    residual remains a street-space price residual.
+    """
     if not math.isfinite(target_price):
         raise SolverError(f"target price must be finite, got {target_price!r}")
     if not math.isfinite(y0):
         raise SolverError(f"y0 must be finite, got {y0!r}")
     if target_price <= 0.0:
         raise SolverError(f"target price must be positive, got {target_price}")
+    conv = get_yield_convention(yield_convention)
 
     f = inst.frequency
     fl: Flows = settle_flows(inst, settle, ex_coupon_days)
@@ -184,7 +193,10 @@ def solve_yield(
 
     y, last_valid, it = _newton(target_price, f, fl.flows, y0)
     if y is not None:
-        return YieldResult(y, True, "newton", it, abs(p_at(y) - target_price))
+        return YieldResult(
+            conv.from_street(y, inst.frequency), True, "newton", it,
+            abs(p_at(y) - target_price),
+        )
 
     br = _bracket(target_price, f, fl.flows, last_valid)
     if br is None:
@@ -199,4 +211,7 @@ def solve_yield(
             "bracketed brent did not converge",
         )
     x, it, resid = res
-    return YieldResult(x, True, "brent", it, abs(p_at(x) - target_price))
+    return YieldResult(
+        conv.from_street(x, inst.frequency), True, "brent", it,
+        abs(p_at(x) - target_price),
+    )

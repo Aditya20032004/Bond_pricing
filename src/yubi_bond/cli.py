@@ -25,11 +25,13 @@ from datetime import date
 from typing import Any, Optional
 
 from .errors import PricingError, ScheduleError, SolverError, YubiError
+from .instruments import get as get_instrument_type, list_instrument_types
 from .model import Instrument
 from .pricing import price, settle_flows
 from .risk import risk
 from .schedule import build_schedule
 from .solver import solve_yield
+from .yields import get as get_yield_convention, list_yield_conventions
 
 
 class CLIInputError(Exception):
@@ -54,26 +56,45 @@ def _parse_date(s: Any) -> date:
 
 
 def _build_instrument(spec: dict) -> Instrument:
-    """Build an Instrument from a JSON spec dict; bad fields -> CLIInputError."""
+    """Build an Instrument from a JSON spec dict; bad fields -> CLIInputError.
+
+    Optional "type" selects the instrument-type factory (default
+    "fixed_rate"); the factory pins the amortization scheme and, for
+    "zero_coupon", forces coupon_rate to 0.0 (rejecting a nonzero value).
+    Optional "principal_fractions" feeds "amortizing_custom".
+    """
+    type_name = str(spec.get("type", "fixed_rate"))
     try:
-        return Instrument(
-            face=float(spec["face"]),
-            coupon_rate=float(spec["coupon_rate"]),
-            issue_date=_parse_date(spec["issue_date"]),
-            maturity_date=_parse_date(spec["maturity_date"]),
-            frequency=int(spec.get("frequency", 4)),
-            stub_front=str(spec.get("stub_front", "short")),
-            stub_back=str(spec.get("stub_back", "short")),
-            eom=bool(spec.get("eom", False)),
-            first_coupon_date=(
+        factory = get_instrument_type(type_name)
+    except KeyError:
+        raise CLIInputError(
+            f"unknown instrument type {type_name!r}; "
+            f"registered: {list_instrument_types()}"
+        ) from None
+    try:
+        params = {
+            "face": float(spec["face"]),
+            "coupon_rate": float(spec["coupon_rate"]),
+            "issue_date": _parse_date(spec["issue_date"]),
+            "maturity_date": _parse_date(spec["maturity_date"]),
+            "frequency": int(spec.get("frequency", 4)),
+            "stub_front": str(spec.get("stub_front", "short")),
+            "stub_back": str(spec.get("stub_back", "short")),
+            "eom": bool(spec.get("eom", False)),
+            "first_coupon_date": (
                 _parse_date(spec["first_coupon_date"])
                 if spec.get("first_coupon_date")
                 else None
             ),
-            day_count=str(spec.get("day_count", "30/360")),
-            calendar=str(spec.get("calendar", "weekends-only")),
-            bd_convention=str(spec.get("bd_convention", "Following")),
-        )
+            "day_count": str(spec.get("day_count", "30/360")),
+            "calendar": str(spec.get("calendar", "weekends-only")),
+            "bd_convention": str(spec.get("bd_convention", "Following")),
+        }
+        if spec.get("principal_fractions"):
+            params["principal_fractions"] = tuple(
+                float(x) for x in spec["principal_fractions"]
+            )
+        return factory(**params)
     except KeyError as e:
         raise CLIInputError(f"missing required field: {e}") from e
     except (ValueError, TypeError) as e:
@@ -110,6 +131,23 @@ def _settlement(spec: dict, args: argparse.Namespace) -> date:
     raise CLIInputError(
         "settlement date required (use --settle or spec 'settlement_date')"
     )
+
+
+def _yield_convention(spec: dict) -> str:
+    """Optional spec field 'yield_convention' (default "street").
+
+    Unknown names raise CLIInputError (exit 2) listing the registered
+    conventions -- a registry miss is invalid input, not an internal error.
+    """
+    conv = str(spec.get("yield_convention", "street"))
+    try:
+        get_yield_convention(conv)
+    except KeyError:
+        raise CLIInputError(
+            f"unknown yield convention {conv!r}; "
+            f"registered: {list_yield_conventions()}"
+        ) from None
+    return conv
 
 
 def _yield_val(spec: dict, args: argparse.Namespace) -> float:
@@ -203,7 +241,8 @@ def cmd_price(args: argparse.Namespace) -> int:
     settle = _settlement(spec, args)
     y = _yield_val(spec, args)
     ex = _ex_coupon_days(args)
-    pr = price(inst, settle, y, ex)
+    conv = _yield_convention(spec)
+    pr = price(inst, settle, y, ex, yield_convention=conv)
     fl = settle_flows(inst, settle, ex)
     if args.format == "json":
         payload = {
@@ -253,7 +292,9 @@ def cmd_yield(args: argparse.Namespace) -> int:
     y0 = float(spec["yield"]) if "yield" in spec else 0.0
     if not math.isfinite(y0):
         raise CLIInputError(f"start yield must be finite, got {y0!r}")
-    yr = solve_yield(inst, settle, target, y0=y0, ex_coupon_days=ex)
+    conv = _yield_convention(spec)
+    yr = solve_yield(inst, settle, target, y0=y0, ex_coupon_days=ex,
+                      yield_convention=conv)
     if not yr.converged or yr.value is None:
         _err(f"yield solve failed: {yr.reason}")
         return 1
