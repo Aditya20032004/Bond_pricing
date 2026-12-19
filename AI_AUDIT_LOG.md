@@ -535,3 +535,203 @@ Dates are IST (UTC+05:30).
     tests/test_negative_coupon.py and AI_AUDIT_LOG.md only.
     tests/test_pricing_parity.py remains dirty and uncommitted, as before
     (docs/FEATURES.html and docs/site/ remain untracked).
+
+---
+
+## 2026-12-18 — Step 3b-1: holiday and weekend settlement tests (cases 1, 3, 4; case 2 blocked)
+
+38. **What was asked.** Pin the owner's final decision: settlement dates are NOT
+    adjusted by the engine (settlement is an input); payment dates ARE adjusted by
+    the business-day convention. Add tests/test_settlement_calendar.py covering
+    (1) Saturday and Sunday settlement; (2) holiday settlement on the India, US and
+    TARGET calendars; (3) a weekend coupon payment date under Following — assert
+    what the code does today and document the rule; (4) Modified Following at
+    month end keeps the payment in the same month. Every date derived by running
+    Python from the schedule or the calendar module — never hand-picked, never
+    hand-computed.
+
+39. **Case (2) blocked — owner decision.** The India/US/TARGET calendars do not
+    exist in this repo: src/yubi_bond/calendars.py (108 lines) registers only
+    "weekends-only" and the synthetic "test" calendar (holidays Jan 1, Jan 2,
+    Jul 4, Dec 25), and its docstring states the engine never hardcodes holiday
+    data beyond the labelled synthetic calendar. Repo-wide search (src, tests,
+    docs, SUBMISSION.md, this log, no data files, no extra git branches or
+    stashes, no holiday-related packages installed) found no India/US/TARGET
+    holiday data anywhere. Owner decision (clarify, 2026-12-18): STOP case (2)
+    until the owner provides the India/US/TARGET holiday data (or confirms
+    adding real calendars to src/); implement cases 1/3/4 now; single commit at
+    the end. The test file carries a skipped placeholder documenting this; no
+    substitute or fabricated holiday lists were used.
+
+40. **Implementation (cases 1, 3, 4).** tests/test_settlement_calendar.py,
+    277 lines, reuses the Step 3a independent-recomputation helper pattern
+    (build_schedule + daycount.get, tolerance 1e-12; 1e-9 guard for
+    "prices differ" assertions). (1) First Saturday and Sunday derived by
+    scanning from the schedule start (2024-01-20 / 2024-01-21); pricing
+    succeeds; accrued, dirty and w match the independent recomputation at the
+    same date; pricing at the Following-adjusted date (2024-01-22 for both)
+    differs by more than 1e-9, proving the settlement was not adjusted.
+    (3) Monthly grid (frequency=12): first weekend accrual end found by scan
+    (2024-06-15 Saturday -> payment 2024-06-17 Monday); settlement at the
+    period midpoint; asserted the first flow date == periods[j].accrual_end and
+    != periods[j].payment_date, with the payment date a business day and the
+    accrual end not. (4a) Calendar level: first weekend month-end whose
+    Following crosses into the next month (2024-03-31 Sunday -> 2024-04-01);
+    Modified Following stays in-month (2024-03-29 Friday), is a business day,
+    and precedes the month-end. (4b) Schedule level: EOM bond with maturity
+    derived via calendar.monthrange (2027-01-31), Modified Following — every
+    accrual end verified to be a month end (derived check), every payment date
+    stays in its accrual end's month, and the two adjusted periods (2026-01-31
+    -> 2026-01-30, 2027-01-31 -> 2027-01-29) equal cal.adjust(accrual_end,
+    MODIFIED_FOLLOWING) with backwards in-month fallback.
+
+41. **Documented rule for case (3), stated per owner instruction.** Under
+    Following, build_schedule stores the ADJUSTED date in
+    SchedulePeriod.payment_date (schedule.py: cal.adjust(b, bd_convention)),
+    but pricing discounts cash flows at the UNADJUSTED accrual end date:
+    pricing.py builds its flows from periods[j].accrual_end, and payment_date
+    is referenced only by the CLI/report/run output code — never in discounting
+    or exponent computation. Therefore, for a weekend coupon, the cash-flow
+    date used for discounting is the accrual end date, and the adjusted
+    payment date never enters the maths. Pinned by
+    test_weekend_payment_date_following_flow_uses_accrual_end; neither side
+    should change without an owner decision.
+
+42. **Result — PASS first attempt.** Real output of
+    `.venv/bin/python -m pytest tests/test_settlement_calendar.py -q`:
+    ".s... [100%] / 4 passed, 1 skipped in 0.04s" (the skip is the case (2)
+    placeholder). Full suite `.venv/bin/python -m pytest -q`:
+    "255 passed, 1 skipped in 28.76s" — no regressions. No src/ change: no bug
+    exposed; the settlement-not-adjusted / payment-adjusted behaviour is
+    confirmed as implemented and now pinned by tests.
+
+43. **Commit scope.** Per owner decision, NOT committing yet: a single commit
+    at the end will cover tests/test_settlement_calendar.py + AI_AUDIT_LOG.md,
+    once case (2) is unblocked with owner-supplied India/US/TARGET holiday
+    data. tests/test_pricing_parity.py remains dirty and uncommitted;
+    docs/FEATURES.html and docs/site/ remain untracked.
+
+---
+
+## 2026-12-19 — Step 1b-2: US and TARGET settlement calendars (QuantLib parity)
+
+44. **What was asked.** STEP 1b-2, owner decisions final: new module
+    src/yubi_bond/holiday_rules.py (<200 lines, stdlib only, no data files)
+    with a Gregorian Easter computus, nth/last-weekday-of-month helpers and a
+    weekend-observed helper; register "US" (US federal-holiday settlement
+    calendar) and "TARGET" (euro settlement calendar) through the existing
+    register_calendar / Calendar protocol (protocol untouched); valid years
+    2002-2200 — outside raises the new typed CalendarCoverageError (errors.py)
+    and is never silently a business day; parity test
+    tests/test_calendar_parity.py compares is_business_day for every date
+    2002-01-01..2060-12-31 against the matching QuantLib calendar (QL Date
+    ends at 2199, so the grid stops at 2060); boundary checks (2200-12-31
+    accepted; 2201-01-01 and 2001-12-31 raise CalendarCoverageError) and
+    "weekend is never a business day"; tests/test_settlement_calendar.py not
+    touched.
+
+45. **Introspection before coding (installed QuantLib 1.44).** dir(ql.UnitedStates)
+    Market enum members: FederalReserve, GovernmentBond, LiborImpact, NERC,
+    NYSE, SOFR, Settlement. Chosen for "US": **Settlement** — impl name
+    "US settlement", built from the opm.gov federal-holiday list with full
+    weekend observation. Source read from QuantLib master unitedstates.cpp
+    (SettlementImpl::isBusinessDay: New Year observed to Dec 31 Fri / Jan 2
+    Mon; Juneteenth gated y >= 2022 with Sat->Fri move); the installed 1.44
+    binding behaves identically on every probe point below. FederalReserve
+    ("Federal Reserve Bankwire System") rejected: it omits Saturday->Friday
+    moves (isVeteransDayNoSaturday, isJuneteenth(moveToFriday=false), no Fri
+    moves for New Year/Independence/Christmas), so it does not match the
+    federal-holiday settlement rules. Empirical confirmation on the binding:
+    US Settlement weekday holidays 2002 = Jan 1 (Tue), Jan 21 (Mon), Feb 18
+    (Mon), May 27 (Mon), Jul 4 (Thu), Sep 2 (Mon), Oct 14 (Mon), Nov 11 (Mon),
+    Nov 28 (Thu), Dec 25 (Wed); 2002-05-31 (Fri) is a business day (no stray
+    31st-Friday holidays); 2021-12-24 (Fri) is a holiday (observed for Sat
+    2022-01-01); 2015-06-19 and 2021-06-18 are NOT holidays, 2022-06-20 IS
+    (Juneteenth gate). "TARGET" = ql.TARGET(): New Year, Good Friday, Easter
+    Monday, May 1, Dec 25, Dec 26; no weekend observation.
+
+46. **Easter verified before implementation.** holiday_rules.easter_sunday
+    implements Gauss's Gregorian computus (Wikipedia: Computus — Anonymous
+    Gregorian algorithm, including the p correction and the Apr 25/26 clamps).
+    Checked against QuantLib TARGET's Good Friday / Easter Monday for every
+    year 2002-2199 (the full QL Date range): 198 years, 0 mismatches. No hand
+    arithmetic in this step: every date and count was produced by running
+    Python (scratch scripts under the workspace dir).
+
+47. **Implementation.** holiday_rules.py — 80 lines, stdlib only:
+    easter_sunday, nth_weekday, last_weekday, observe_weekend (Sat -> prev
+    Fri, Sun -> next Mon; crosses month/year boundaries via date arithmetic),
+    MONDAY/THURSDAY constants. errors.py — CalendarCoverageError(YubiError).
+    calendars.py (108 -> 212 lines, protocol untouched) — COVERAGE_FIRST_YEAR
+    = 2002, COVERAGE_LAST_YEAR = 2200; _require_coverage raises
+    CalendarCoverageError; US predicate = observed federal-holiday anchors
+    (5 U.S.C. 6103), cached per year from anchors of year-1..year+1 so the
+    observed New Year's Day crossing the year boundary (Jan 1 Sat -> Dec 31
+    prev year) is found; Juneteenth gated >= 2022 like QuantLib. TARGET
+    predicate = Jan 1, Good Friday (Easter-2), Easter Monday (Easter+1),
+    May 1, Dec 25, Dec 26, no observation. Registered as "US" and "TARGET"
+    via register_calendar. Nuance: Calendar.is_business_day short-circuits
+    weekends before calling holiday_fn, so an out-of-range WEEKEND returns
+    False without raising (still never a business day); out-of-range weekdays
+    raise. All three boundary test dates are weekdays (2200-12-31 Wed,
+    2201-01-01 Thu, 2001-12-31 Mon), so the required raises are deterministic.
+
+48. **Parity result — PASS first attempt, zero mismatches.** Real output of
+    tests/test_calendar_parity.py: "US: compared 21550 dates, mismatches: 0",
+    "TARGET: compared 21550 dates, mismatches: 0"; coverage-bounds and
+    weekend tests pass — "4 passed in 0.25s". No mismatch groups existed, so
+    no QuantLib behaviour had to be adopted or worked around (the two-attempt
+    protocol was not needed). Full suite ".venv/bin/python -m pytest":
+    "259 passed, 1 skipped in 28.63s" — the skip is the pre-existing case-(2)
+    placeholder at tests/test_settlement_calendar.py:160 (entries 39/43),
+    untouched per this step's instruction. test_calendars.py's registry check
+    is a subset assertion ({WEEKENDS, TEST} <= set(list_calendars())), not an
+    exact set — no update needed.
+
+49. **Commit scope.** Committed: src/yubi_bond/holiday_rules.py (new),
+    src/yubi_bond/calendars.py, src/yubi_bond/errors.py,
+    tests/test_calendar_parity.py (new), docs/FINDINGS.md (calendar-rules
+    bullet appended). AI_AUDIT_LOG.md is appended (this entry) but NOT
+    committed, per entry 43's owner decision holding it (with
+    tests/test_settlement_calendar.py) for the single final commit once case
+    (2) is unblocked; case (2) still needs the India calendar, out of scope
+    for this step — though US and TARGET now exist in src/. tests/
+    test_pricing_parity.py remains dirty as before; docs/FEATURES.html and
+    docs/site/ remain untracked and untouched.
+
+50. **Step 3b-2: case (2) holiday settlement — US and TARGET, PASS first
+    attempt.** Owner decisions (final): replace the skipped placeholder with
+    two real tests (one "US", one "TARGET"); for each, scan from the schedule
+    start and pick the first Monday-to-Friday date on which the calendar
+    reports is_business_day False, use it as the settlement date; assert
+    pricing succeeds, accrued/dirty/w match the independent recomputation at
+    that SAME date to 1e-12, and pricing at the next business day (per the
+    calendar) differs by more than 1e-9. India is added in a later step — no
+    placeholder written for it. Scan-derived dates (probe script + test run;
+    no hand arithmetic): US settle = 2024-01-15 — the schedule's own start
+    date is a weekday holiday (MLK Day), so at that settlement accrued = 0.0,
+    w = 1.0; next business day 2024-01-16, dirty 1027.5406268078996 vs
+    1027.6815957135893 (diff 1.409689e-01). TARGET settle = 2024-03-29
+    (Good Friday, strictly inside period 0); next business day skips Easter
+    Monday 2024-04-01 and lands on 2024-04-02; dirty 1038.024734520134 vs
+    1038.4520148134718 (diff 4.272803e-01). Both diffs far above the 1e-9
+    guard, proving settlement is not adjusted. Independent recomputation
+    matched at 0.0 in the probe for both. Guards asserted: settle weekday < 5,
+    is_business_day False, inside [accrual_start, accrual_end), not a
+    coupon/accrual-end date (no roll-path ambiguity). Tests:
+    tests/test_settlement_calendar.py — module-docstring case-(2) paragraph
+    updated (the blocker is gone: US/TARGET registered since Step 1b-2);
+    helpers _first_weekday_holiday and _next_business_day added; placeholder
+    replaced by test_settlement_on_us_holiday_is_used_as_given and
+    test_settlement_on_target_holiday_is_used_as_given sharing
+    _settlement_on_holiday_checks. No src/ file changed. Real output:
+    ".venv/bin/python -m pytest tests/test_settlement_calendar.py -q" →
+    "6 passed in 0.04s"; full suite ".venv/bin/python -m pytest -q" →
+    "261 passed in 28.64s" (was 259 passed + 1 skipped; the skip is gone and
+    two tests added). Commit scope: tests/test_settlement_calendar.py and
+    AI_AUDIT_LOG.md — this step's literal scope names exactly the two files
+    held by entry 43's decision ("single final commit once case (2) is
+    unblocked"); treated as the owner's explicit override. Note for the
+    owner: case (2) now covers US/TARGET only; India remains for a later
+    step. tests/test_pricing_parity.py remains dirty; docs/FEATURES.html,
+    docs/site/ and src/api/ remain untracked and untouched.
