@@ -8,7 +8,7 @@ PY   := $(VENV)/bin/python
 # `python -m yubi_bond.cli` / `python -m yubi_bond.report` resolve.
 export PYTHONPATH := $(CURDIR)/src
 
-.PHONY: venv deps run report test bench clean
+.PHONY: venv deps run report test bench ingest clean
 
 venv:
 	@if test -x $(PY); then \
@@ -44,6 +44,11 @@ report: venv deps
 
 test: venv deps
 	$(PY) -m pytest tests/ -q
+
+# make ingest: PHASE 5d market-data validation on the hand-written sample files.
+# Fixed --as-of keeps the run deterministic — the loaders never read the clock.
+ingest: venv deps
+	$(PY) -m yubi_bond.cli ingest --bonds data/sample/bonds.csv --quotes data/sample/quotes.csv --curve data/sample/curve.csv --as-of 2026-12-15 --max-age-days 30
 
 # make bench: PHASE 6 benchmarks — array kernel throughput,
 # end-to-end pipeline split, scalar latency, per-bond scaling.

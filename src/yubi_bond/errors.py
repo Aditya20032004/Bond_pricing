@@ -26,3 +26,31 @@ class PricingError(YubiError):
 
 class SolverError(YubiError):
     """Invalid inputs to the yield solver (non-finite price/yield, etc.)."""
+
+
+class MarketDataError(YubiError):
+    """Base class for market-data ingestion errors (Phase 5d).
+
+    Subclasses: SchemaError (structure/values), DuplicateKeyError (repeated
+    keys), StaleDataError (quote older than allowed age vs the caller-supplied
+    as-of date), NonFiniteError (NaN/inf in numeric fields).  Every message
+    carries the file name and the row number (CSV, header counted as row 1)
+    or the JSON path (rows[i]).  Inherits YubiError so the CLI reports them
+    as one ``error: <message>`` line with exit code 2.
+    """
+
+
+class SchemaError(MarketDataError):
+    """The file's structure or a value violates the ingestion schema."""
+
+
+class DuplicateKeyError(MarketDataError):
+    """A key that must be unique (bond_id, curve tenor) appears twice."""
+
+
+class StaleDataError(MarketDataError):
+    """A quote is older than max_age_days relative to the caller's as_of date."""
+
+
+class NonFiniteError(MarketDataError):
+    """A numeric field parsed to NaN/inf (including float overflow)."""

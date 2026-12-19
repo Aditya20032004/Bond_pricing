@@ -1,6 +1,6 @@
 """Command-line interface for yubi_bond (PHASE 5b).
 
-Subcommands: price, yield, schedule, risk, batch.
+Subcommands: price, yield, schedule, risk, batch, ingest.
 Options: --format {table,json}, --settle, --yield, --price, --ex-coupon-days.
 Typed errors print ONE clear line to stderr (no traceback).
 Exit codes: 0 success, 1 solver failure, 2 invalid input.
@@ -26,6 +26,7 @@ from typing import Any, Optional
 
 from .errors import PricingError, ScheduleError, SolverError, YubiError
 from .instruments import get as get_instrument_type, list_instrument_types
+from .marketdata import join_quotes, load_bonds, load_curve, load_quotes
 from .model import Instrument
 from .pricing import price, settle_flows
 from .risk import risk
@@ -443,6 +444,37 @@ def cmd_batch(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ingest(args: argparse.Namespace) -> int:
+    """PHASE 5d: validate market-data files; one summary line (row count) per file.
+
+    Exit 0 on success.  Any MarketDataError propagates to main(), which prints
+    one "error: <message>" line and exits 2 (MarketDataError subclasses YubiError).
+    """
+    given = {k: getattr(args, k) for k in ("bonds", "quotes", "curve")}
+    given = {k: v for k, v in given.items() if v}
+    if not given:
+        raise CLIInputError(
+            "nothing to ingest: pass at least one of --bonds/--quotes/--curve"
+        )
+    as_of = _parse_date(args.as_of) if args.as_of is not None else None
+    bonds = None
+    if "bonds" in given:
+        bonds = load_bonds(given["bonds"])
+        print(f"bonds: {given['bonds']} -> {len(bonds)} rows")
+    quotes = None
+    if "quotes" in given:
+        if as_of is None:
+            raise CLIInputError("--as-of YYYY-MM-DD is required when --quotes is given")
+        quotes = load_quotes(given["quotes"], as_of, args.max_age_days)
+        print(f"quotes: {given['quotes']} -> {len(quotes)} rows")
+    if "curve" in given:
+        curve = load_curve(given["curve"])
+        print(f"curve: {given['curve']} -> {len(curve)} rows")
+    if bonds is not None and quotes is not None:
+        join_quotes(bonds, quotes)  # referential validation only; summary is per file
+    return 0
+
+
 # --------------------------------------------------------------------------- #
 # Parser / dispatch
 # --------------------------------------------------------------------------- #
@@ -483,6 +515,19 @@ def _build_parser() -> _CLIParser:
         sub = subs.add_parser(name, help=f"{name} a bond")
         _add_common(sub)
         sub.set_defaults(func=fn)
+    sub = subs.add_parser("ingest",
+                          help="validate market data (bonds/quotes/curve files)")
+    sub.add_argument("--bonds", dest="bonds", default=None,
+                     help="bonds file (.csv or .json)")
+    sub.add_argument("--quotes", dest="quotes", default=None,
+                     help="quotes file (.csv or .json)")
+    sub.add_argument("--curve", dest="curve", default=None,
+                     help="zero-curve file (.csv or .json)")
+    sub.add_argument("--as-of", dest="as_of", default=None,
+                     help="as-of date YYYY-MM-DD (required with --quotes)")
+    sub.add_argument("--max-age-days", dest="max_age_days", type=int, default=5,
+                     help="max quote age in days vs --as-of (default: 5)")
+    sub.set_defaults(func=cmd_ingest)
     return parser
 
 

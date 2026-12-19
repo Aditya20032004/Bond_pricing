@@ -1,0 +1,5 @@
+bond_id,type,face,coupon_rate,rate_unit,frequency,day_count,issue_date,maturity_date,calendar,business_day_convention,eom,amortization
+B-1001,fixed_rate,1000,5,percent,2,30/360,2024-01-15,2027-01-15,US,Following,false,bullet
+B-1002,fixed_rate,100,0.025,decimal,4,ACT/360,2023-06-01,2026-06-01,weekends-only,Unadjusted,false,bullet
+B-1003,zero_coupon,1000,0,decimal,1,ACT/ACT ISDA,2025-03-01,2030-03-01,TARGET,Modified Following,false,bullet
+B-1004,amortizing_equal,500,3.5,percent,12,ACT/365F,2024-07-01,2029-07-01,US,Following,false,equal
