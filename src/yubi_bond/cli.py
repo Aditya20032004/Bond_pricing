@@ -1,7 +1,9 @@
 """Command-line interface for yubi_bond (PHASE 5b).
 
-Subcommands: price, yield, schedule, risk, batch, ingest.
+Subcommands: price, yield, schedule, risk, batch, curve-price, z-spread, ingest.
 Options: --format {table,json}, --settle, --yield, --price, --ex-coupon-days.
+Curve subcommands (PHASE 3b, additive): --curve, --settlement, --interp,
+--spread, --target-dirty.  The engine core price path is untouched.
 Typed errors print ONE clear line to stderr (no traceback).
 Exit codes: 0 success, 1 solver failure, 2 invalid input.
 Standard library only (argparse, json, math, time, datetime, decimal).
@@ -13,6 +15,8 @@ Usage:
     python -m yubi_bond.cli schedule bond.json
     python -m yubi_bond.cli risk bond.json --yield 0.05
     python -m yubi_bond.cli batch batch.json --format json
+    python -m yubi_bond.cli curve-price bond.json --curve data/sample/curve.csv --settlement 2025-07-15
+    python -m yubi_bond.cli z-spread bond.json --curve data/sample/curve.csv --settlement 2025-07-15 --target-dirty 98.42
 """
 from __future__ import annotations
 
@@ -24,6 +28,7 @@ import time
 from datetime import date
 from typing import Any, Optional
 
+from .curves import INTERP_MODES, ZeroCurve, curve_price, solve_z_spread
 from .errors import PricingError, ScheduleError, SolverError, YubiError
 from .instruments import get as get_instrument_type, list_instrument_types
 from .marketdata import join_quotes, load_bonds, load_curve, load_quotes
@@ -478,6 +483,86 @@ def cmd_ingest(args: argparse.Namespace) -> int:
 # --------------------------------------------------------------------------- #
 # Parser / dispatch
 # --------------------------------------------------------------------------- #
+def cmd_curve_price(args: argparse.Namespace) -> int:
+    """Price a bond off a zero curve (PHASE 3b; additive, engine untouched)."""
+    spec = _require_dict(_load_json(args.file), "bond spec")
+    inst = _build_instrument(spec)
+    settle = _settlement(spec, args)
+    curve = ZeroCurve(load_curve(args.curve))
+    res = curve_price(inst, settle, curve, interp=args.interp, spread=args.spread)
+    fl = settle_flows(inst, settle)
+    if args.format == "json":
+        payload = {
+            "bond_id": spec.get("id"),
+            "settlement": settle.isoformat(),
+            "interp": args.interp,
+            "spread": args.spread,
+            "frequency": inst.frequency,
+            "day_count": inst.day_count,
+            "face": inst.face,
+            "coupon_rate": inst.coupon_rate,
+            "clean": res.clean,
+            "dirty": res.dirty,
+            "accrued": res.accrued,
+            "accrued_amount": str(res.accrued_amount),
+            "settlement_amount": str(res.settlement_amount),
+            "in_ex_coupon": fl.in_ex,
+            "flows": [
+                {"date": d.isoformat(), "amount": a, "exponent": n}
+                for d, a, n in res.flows
+            ],
+        }
+        print(json.dumps(payload, indent=2, sort_keys=True))
+    else:
+        bid = spec.get("id") or "(unnamed)"
+        print(f"Bond: {bid}")
+        print(f"Face {inst.face:.2f}  Coupon {inst.coupon_rate * 100:.3f}%  "
+              f"Freq {inst.frequency}  {inst.day_count}")
+        print(f"Settlement {settle.isoformat()}  Interp {args.interp}  "
+              f"Spread {args.spread * 100:.3f}%")
+        print()
+        print("Cash flows:")
+        print(_flows_table(fl))
+        print()
+        print(f"Clean price:    {res.clean:.6f}")
+        print(f"Dirty price:    {res.dirty:.6f}")
+        print(f"Accrued:        {res.accrued:.6f}")
+        print(f"Accrued (0.01): {res.accrued_amount}")
+        print(f"Settlement amt: {res.settlement_amount}")
+    return 0
+
+
+def cmd_z_spread(args: argparse.Namespace) -> int:
+    """Solve the zero-curve spread for a target dirty price (PHASE 3b)."""
+    spec = _require_dict(_load_json(args.file), "bond spec")
+    inst = _build_instrument(spec)
+    settle = _settlement(spec, args)
+    if not math.isfinite(args.target_dirty):
+        raise CLIInputError(f"target dirty price must be finite, got {args.target_dirty!r}")
+    curve = ZeroCurve(load_curve(args.curve))
+    yr = solve_z_spread(inst, settle, curve, args.target_dirty, interp=args.interp)
+    if not yr.converged or yr.value is None:
+        _err(f"z-spread solve failed: {yr.reason}")
+        return 1
+    value = yr.value  # converged => not None
+    if args.format == "json":
+        print(json.dumps({
+            "bond_id": spec.get("id"),
+            "settlement": settle.isoformat(),
+            "target_dirty": args.target_dirty,
+            "interp": args.interp,
+            "spread": value,
+            "converged": True,
+            "method": yr.method,
+            "iterations": yr.iterations,
+            "residual": yr.residual,
+        }, indent=2, sort_keys=True))
+    else:
+        print(f"Solved z-spread: {value * 100:.6f}%  "
+              f"[{yr.method}, {yr.iterations} iters, residual {yr.residual:.2e}]")
+    return 0
+
+
 class _CLIParser(argparse.ArgumentParser):
     """ArgumentParser that reports errors as one clear line (exit 2)."""
 
@@ -500,6 +585,20 @@ def _add_common(sub: argparse.ArgumentParser) -> None:
                      help="bond spec JSON file, or '-' for stdin")
 
 
+def _add_curve_common(sub: argparse.ArgumentParser) -> None:
+    """Shared arguments for the PHASE 3b curve subcommands."""
+    sub.add_argument("--format", choices=["table", "json"], default="table",
+                     dest="format", help="output format (default: table)")
+    sub.add_argument("--curve", dest="curve", required=True,
+                     help="zero-curve file (.csv or .json)")
+    sub.add_argument("--settlement", dest="settle", default=None,
+                     help="settlement date (YYYY-MM-DD)")
+    sub.add_argument("--interp", choices=list(INTERP_MODES), default="linear_zero",
+                     help="interpolation mode (default: linear_zero)")
+    sub.add_argument("file", nargs="?", default=None,
+                     help="bond spec JSON file, or '-' for stdin")
+
+
 def _build_parser() -> _CLIParser:
     parser = _CLIParser(prog="yubi_bond",
                         description="Bond pricing CLI (PHASE 5b).")
@@ -515,6 +614,21 @@ def _build_parser() -> _CLIParser:
         sub = subs.add_parser(name, help=f"{name} a bond")
         _add_common(sub)
         sub.set_defaults(func=fn)
+    sub = subs.add_parser("curve-price",
+                          help="price a bond off a zero curve")
+    _add_curve_common(sub)
+    sub.add_argument("--spread", dest="spread", type=float, default=0.0,
+                     help="constant annual-effective spread over the curve (decimal)")
+    sub.set_defaults(func=cmd_curve_price)
+
+    sub = subs.add_parser("z-spread",
+                          help="solve the zero-curve spread for a target dirty price")
+    _add_curve_common(sub)
+    sub.add_argument("--target-dirty", dest="target_dirty", type=float,
+                     required=True,
+                     help="target dirty price to solve the spread against")
+    sub.set_defaults(func=cmd_z_spread)
+
     sub = subs.add_parser("ingest",
                           help="validate market data (bonds/quotes/curve files)")
     sub.add_argument("--bonds", dest="bonds", default=None,
