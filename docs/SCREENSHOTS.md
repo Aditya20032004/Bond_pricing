@@ -141,18 +141,25 @@ A shot is done only when every column passes. Tick after capturing.
 
 | File | PNG | 1400-1800 px | Dark theme | Cropped to app content | Under 800 KB | Values match | Alt text and caption ready |
 |---|---|---|---|---|---|---|---|
-| 01-pricer.png | | | | | | | |
-| 02-cashflows.png | | | | | | | |
-| 03-price-yield.png | | | | | | | |
-| 04-price-surface-3d.png | | | | | | | |
-| 05-yield-solver.png | | | | | | | |
-| 06-schedule.png | | | | | | | |
-| 07-batch-corpus.png | | | | | | | |
-| 08-curves.png | | | | | | | |
-| 09-curve-analytics.png | | | | | | | |
-| 10-bonds-vs-curve-3d.png | | | | | | | |
-| 11-ingest-error.png | | | | | | | |
-| 12-benchmarks.png | | | | | | | |
+| 01-pricer.png | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 02-cashflows.png | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 03-price-yield.png | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 04-price-surface-3d.png | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 05-yield-solver.png | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 06-schedule.png | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 07-batch-corpus.png | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 08-curves.png | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 09-curve-analytics.png | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 10-bonds-vs-curve-3d.png | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 11-ingest-error.png | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+| 12-benchmarks.png | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
+
+Captured 2026-12-30 against the running app (headless Chromium, dark theme,
+1600 px wide). Two wording notes where the rendered UI differs from this
+guide: the batch pager renders "rows 1-50 of 1000" (fmt() has no thousands
+separator; the table above writes "1,000"), and the ingest view renders the
+StaleDataError message text ("quotes.csv: row 2: quote 2026-11-01 is 44 days
+old (max 5 relative to as-of 2026-12-15)") without the exception class name.
 
 ## See also
 
