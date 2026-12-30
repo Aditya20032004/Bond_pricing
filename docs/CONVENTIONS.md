@@ -40,13 +40,13 @@ from date subtraction.
 
 30/360 formula (after the adjustments above):
 
-```
+```text
 yf = (360*(Y2 - Y1) + 30*(M2 - M1) + (D2 - D1)) / 360
 ```
 
 ### 1.1 ACT/ACT ISDA (QuantLib formula, adopted as final)
 
-```
+```text
 D(y) = 366 if y is a leap year else 365
 
 same-year (Y1 == Y2):  yf = days(d1, d2) / D(Y1)
@@ -100,7 +100,7 @@ optional `first_coupon_date`. `step = 12 / f` months.
 Notation: `f` frequency, `y` yield, `b = 1 + y/f`, `D(.,.)` the bond's day count,
 `CF_i` the i-th remaining cash flow (i = 1..n), `n_i = w + i - 1`.
 
-```
+```text
 w     = D(settle, next_coupon) / D(prev_coupon, next_coupon)
 PV_i  = CF_i / b^n_i
 Dirty = sum_i PV_i
@@ -119,7 +119,7 @@ Valid yield domain: b > 0
 
 ## 4. Risk
 
-```
+```text
 Macaulay (years) = (1 / (f * P)) * sum(n_i * PV_i)          P = Dirty
 Modified         = Macaulay / b
 dP/dy            = -Modified * P

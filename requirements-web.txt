@@ -1,0 +1,7 @@
+# Web-only dependencies (WEBAPP.md section 1) — direct pins only; the core
+# engine stays stdlib-only (see requirements.txt for the full core lock).
+# Install with:  make web-deps
+# fastapi + uvicorn serve the app; httpx is test-only (starlette TestClient).
+fastapi==0.162.5
+uvicorn==0.54.0
+httpx==0.29.0

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Day Counts · yubi_bond</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="progress"></div>
+
+<nav>
+  <div class="nav-in">
+    <a class="brand" href="index.html">yubi<span>_</span>bond</a>
+    <div class="nav-links">
+      <a href="daycounts.html">Day counts</a>
+      <a href="schedules.html">Schedules</a>
+      <a href="pricing.html">Pricing</a>
+      <a href="risk.html">Risk</a>
+      <a href="throughput.html">Throughput</a>
+      <a href="cli.html">CLI</a>
+      <a href="validation.html">Validation</a>
+      <a href="repro.html">Repro</a>
+    </div>
+    <div class="nav-badge">240 tests · parity ≤ 1e-8</div>
+  </div>
+</nav>
+
+<main class="wrap page">
+  <div class="page-head reveal">
+    <div class="kicker">Feature 01 / 08</div>
+    <h1>Day counts</h1>
+    <p class="lede">Seven conventions, each a registered plugin class mapping two dates to a float64 year fraction. Dense-grid parity against QuantLib 1.44 over 2015–2030 (grid days 1/15/28/29/30/31) at tolerance 1e-12; the two conventions without a direct oracle are tested against hand-written references.</p>
+  </div>
+
+  <div class="panel reveal" style="overflow-x:auto">
+    <table>
+      <thead><tr><th>Convention</th><th>Year fraction</th><th>Adjustments / inputs</th><th>Verification oracle</th></tr></thead>
+      <tbody>
+        <tr><td class="name">ACT/360</td><td><span class="formula">days / 360</span></td><td>—</td><td><span class="tag ok">ql.Actual360</span></td></tr>
+        <tr><td class="name">ACT/365F</td><td><span class="formula">days / 365</span></td><td>—</td><td><span class="tag ok">ql.Actual365Fixed</span></td></tr>
+        <tr><td class="name">30/360 Bond Basis (US)</td><td><span class="formula">(360·ΔY + 30·ΔM + ΔD) / 360</span></td><td>D1=31→30; D2=31 <i>and</i> adjusted D1≥30 → D2=30</td><td><span class="tag ok">ql.Thirty360(BondBasis)</span></td></tr>
+        <tr><td class="name">30E/360 Eurobond</td><td><span class="formula">same 30/360 formula</span></td><td>D1=31→30; D2=31→30 (unconditional)</td><td><span class="tag ok">ql.Thirty360(EurobondBasis)</span></td></tr>
+        <tr><td class="name">30E/360 ISDA</td><td><span class="formula">same 30/360 formula</span></td><td>D1 = 31 or last-Feb → 30; D2 = 31, or last-Feb <i>and not termination</i> → 30 · <b>termination date is an input</b></td><td><span class="tag ok">ql.Thirty360(ISDA, maturity)</span> <span class="tag">termination-aware</span></td></tr>
+        <tr><td class="name">ACT/ACT ISDA</td><td><span class="formula">calendar-year split · days/D(y)</span></td><td>boundary day belongs to the earlier year's chunk; leap-aware D(y) ∈ {365, 366}</td><td><span class="tag ok">ql.ActualActual(ISDA)</span></td></tr>
+        <tr><td class="name">ACT/ACT ICMA</td><td><span class="formula">days / (f · R)</span></td><td>R = actual days in the reference coupon period; full period ⇒ yf = 1/f</td><td><span class="tag hand">hand-written reference</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p class="lede reveal" style="margin-top:16px;font-size:.85rem;color:var(--faint)">Adding a convention is a plugin-registry one-liner class with <span class="mono">name</span> + <span class="mono">year_fraction(d1, d2, **ctx)</span> — under 20 lines, nothing else changes.</p>
+
+  <div class="pager reveal">
+    <a href="index.html">← All features</a>
+    <a href="schedules.html">Next: Schedules &amp; Calendars →</a>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap foot-in">
+    <div><b>yubi_bond</b> · feature 01 — day counts</div>
+    <div><a href="index.html">back to index</a></div>
+  </div>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

@@ -43,6 +43,7 @@ from datetime import date
 from decimal import ROUND_HALF_EVEN, Decimal
 from typing import List, Optional
 
+from .curve_terms import curve_items, flow_terms
 from .daycount import get as get_daycount
 from .errors import PricingError, SolverError
 from .model import Instrument
@@ -67,6 +68,16 @@ def _check_interp(interp: str) -> None:
             f"unknown interpolation mode {interp!r}; "
             f"valid modes: {', '.join(INTERP_MODES)}"
         )
+
+
+def _check_curve_args(interp: str, spread: float) -> None:
+    """Shared curve-price preconditions: known interp mode; finite spread with
+    1 + spread > 0 (the spread exponent must stay real)."""
+    _check_interp(interp)
+    if not math.isfinite(spread):
+        raise PricingError(f"spread must be finite, got {spread!r}")
+    if 1.0 + spread <= 0.0:
+        raise PricingError(f"spread {spread!r} not allowed: requires 1 + spread > 0")
 
 
 class ZeroCurve:
@@ -158,26 +169,6 @@ class ZeroCurve:
         return math.exp(ln0 + (ln1 - ln0) * (t - t0) / (t1 - t0))
 
 
-def _curve_items(fl, settle: date, curve: ZeroCurve, interp: str) -> List:
-    """(date, amount, t_from_settlement, df) per flow.  DF is the ratio
-    DF(t_cf)/DF(t_settle) on the curve axis; t for the spread exponent is the
-    ACT/365F year fraction from settlement."""
-    dc = get_daycount("ACT/365F")
-    items = []
-    if curve.curve_date is None:
-        # Settlement anchors the curve axis: DF(t_settle) = DF(0) = 1.
-        for d, amount, _n in fl.flows:
-            t = dc.year_fraction(settle, d)
-            items.append((d, amount, t, curve.df(t, interp)))
-    else:
-        df_set = curve.df(dc.year_fraction(curve.curve_date, settle), interp)
-        for d, amount, _n in fl.flows:
-            t = dc.year_fraction(settle, d)
-            t_cf = dc.year_fraction(curve.curve_date, d)
-            items.append((d, amount, t, curve.df(t_cf, interp) / df_set))
-    return items
-
-
 def curve_price(inst: Instrument, settle: date, curve: ZeroCurve,
                 interp: str = "linear_zero", spread: float = 0.0,
                 ex_coupon_days: int = 0) -> PriceResult:
@@ -187,18 +178,14 @@ def curve_price(inst: Instrument, settle: date, curve: ZeroCurve,
     flows; accrued uses the existing accrued rule; clean = dirty - accrued.
     Returns the same PriceResult shape as pricing.price.
     """
-    _check_interp(interp)
-    if not math.isfinite(spread):
-        raise PricingError(f"spread must be finite, got {spread!r}")
-    if 1.0 + spread <= 0.0:
-        raise PricingError(f"spread {spread!r} not allowed: requires 1 + spread > 0")
+    _check_curve_args(interp, spread)
 
     fl = settle_flows(inst, settle, ex_coupon_days)
-    items = _curve_items(fl, settle, curve, interp)
+    terms = flow_terms(curve_items(fl, settle, curve, interp), spread)
 
     dirty = 0.0
-    for _d, amount, t, df in items:
-        dirty += amount * df * (1.0 + spread) ** (-t)
+    for _d, _t, _amount, _df, pv in terms:
+        dirty += pv
 
     # Accrued interest: the existing rule, formula-identical to pricing.price.
     if fl.in_ex:
@@ -250,7 +237,7 @@ def solve_z_spread(inst: Instrument, settle: date, curve: ZeroCurve,
     fl = settle_flows(inst, settle, ex_coupon_days)
     if not fl.flows:
         raise SolverError("no remaining cash flows at settlement")
-    items = _curve_items(fl, settle, curve, interp)
+    items = curve_items(fl, settle, curve, interp)
     tf = tuple((d, amount * df, t) for d, amount, t, df in items)
 
     if all(t == 0.0 for _d, _amount, t in tf):
@@ -298,3 +285,17 @@ def g_spread(ytm_street: float, inst: Instrument, settle: date,
     t_m = dc.year_fraction(settle, inst.maturity_date)
     z_m = curve.zero_rate(t_m, "linear_zero")
     return y_eff - z_m
+
+
+def curve_flows(inst: Instrument, settle: date, curve: ZeroCurve,
+                interp: str = "linear_zero", spread: float = 0.0,
+                ex_coupon_days: int = 0) -> List:
+    """Section 13(c): (date, t_years, amount, df, pv) per flow behind curve_price.
+
+    curve_price sums exactly these pvs -- one formula, one code path
+    (curve_terms) -- so the API's curve_flows and the price cannot drift:
+    sum(pv) == dirty.
+    """
+    _check_curve_args(interp, spread)
+    fl = settle_flows(inst, settle, ex_coupon_days)
+    return flow_terms(curve_items(fl, settle, curve, interp), spread)

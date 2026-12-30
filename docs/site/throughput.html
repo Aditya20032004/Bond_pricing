@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Throughput &amp; Determinism · yubi_bond</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="progress"></div>
+
+<nav>
+  <div class="nav-in">
+    <a class="brand" href="index.html">yubi<span>_</span>bond</a>
+    <div class="nav-links">
+      <a href="daycounts.html">Day counts</a>
+      <a href="schedules.html">Schedules</a>
+      <a href="pricing.html">Pricing</a>
+      <a href="risk.html">Risk</a>
+      <a href="throughput.html">Throughput</a>
+      <a href="cli.html">CLI</a>
+      <a href="validation.html">Validation</a>
+      <a href="repro.html">Repro</a>
+    </div>
+    <div class="nav-badge">240 tests · parity ≤ 1e-8</div>
+  </div>
+</nav>
+
+<main class="wrap page">
+  <div class="page-head reveal">
+    <div class="kicker">Feature 05 / 08</div>
+    <h1>Throughput &amp; determinism</h1>
+    <p class="lede">Measured from the last <span class="mono">make run</span> (<span class="mono">out/timing.json</span>): 10,000 seeded bonds, NumPy fast path, zero failures.</p>
+  </div>
+
+  <div class="grid-2">
+    <div class="panel reveal">
+      <h3>Phase timings — 14.1 s total, budget 60 s</h3>
+      <div class="bars" id="timing-bars">
+        <div class="bar-row" data-w="1"><span class="lbl">generate</span><div class="bar-track"><div class="bar-fill"></div></div><span class="val">0.05 s</span></div>
+        <div class="bar-row" data-w="33"><span class="lbl">price batch</span><div class="bar-track"><div class="bar-fill"></div></div><span class="val">3.48 s</span></div>
+        <div class="bar-row" data-w="100"><span class="lbl">self-checks</span><div class="bar-track"><div class="bar-fill"></div></div><span class="val">10.45 s</span></div>
+        <div class="bar-row" data-w="1"><span class="lbl">report</span><div class="bar-track"><div class="bar-fill"></div></div><span class="val">0.06 s</span></div>
+      </div>
+      <p class="budget">Whole corpus priced on the vectorized fast path; the spec's 10⁶-bond batch edge case is the design target for the same path. <b>14.1 s of 60 s budget used.</b></p>
+    </div>
+    <div class="panel reveal">
+      <h3>Determinism guarantees</h3>
+      <ul class="feat">
+        <li><span><b>Bit-identical fast path.</b> NumPy batch result is asserted equal to the scalar reference path (invariant 11) — two implementations, one answer.</span></li>
+        <li><span><b>Output-hash invariant.</b> Repeated and concurrent runs produce the same <span class="mono">sha256</span>: last run <span class="mono" style="color:var(--accent)">909b62e2…ef1</span>.</span></li>
+        <li><span><b>No unseeded randomness</b> anywhere in <span class="mono">src/</span>; corpus and hypothesis tests use fixed seeds.</span></li>
+        <li><span><b>Self-checks gate the run:</b> dirty = clean + accrued · accrued range · price monotone in yield · 1,000-bond round trip · determinism hash. Any failure prints the first 5 bond IDs and exits 1.</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="pager reveal">
+    <a href="risk.html">← Risk &amp; Solver</a>
+    <a href="cli.html">Next: CLI &amp; Report →</a>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap foot-in">
+    <div><b>yubi_bond</b> · feature 05 — throughput &amp; determinism</div>
+    <div><a href="index.html">back to index</a></div>
+  </div>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

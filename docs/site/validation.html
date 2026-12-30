@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Validation · yubi_bond</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="progress"></div>
+
+<nav>
+  <div class="nav-in">
+    <a class="brand" href="index.html">yubi<span>_</span>bond</a>
+    <div class="nav-links">
+      <a href="daycounts.html">Day counts</a>
+      <a href="schedules.html">Schedules</a>
+      <a href="pricing.html">Pricing</a>
+      <a href="risk.html">Risk</a>
+      <a href="throughput.html">Throughput</a>
+      <a href="cli.html">CLI</a>
+      <a href="validation.html">Validation</a>
+      <a href="repro.html">Repro</a>
+    </div>
+    <div class="nav-badge">240 tests · parity ≤ 1e-8</div>
+  </div>
+</nav>
+
+<main class="wrap page">
+  <div class="page-head reveal">
+    <div class="kicker">Feature 07 / 08</div>
+    <h1>Validation &amp; parity testing</h1>
+    <p class="lede">Twelve automated invariants, dense-grid day-count parity, and a 10,000-bond QuantLib comparison — with an honest account of where QuantLib's own pricing helpers diverge.</p>
+  </div>
+
+  <div class="panel reveal">
+    <h3>Twelve invariants — asserted in the test suite</h3>
+    <div class="invariants">
+      <div class="inv"><span><b>Fast path == scalar path</b> bit-for-bit across all conventions and amortizations</span></div>
+      <div class="inv"><span><b>dirty = clean + accrued</b> within 1e-12 on every priced bond</span></div>
+      <div class="inv"><span><b>accrued ∈ [0, coupon]</b> whenever the ex-coupon period is 0</span></div>
+      <div class="inv"><span><b>price monotone in yield</b> — higher y ⇒ lower dirty price (17 sampled points/bond)</span></div>
+      <div class="inv"><span><b>yield round trip</b>: solve_price(y) → y′ with |y′−y| ≤ 1e-9 over a 1,000-bond sample</span></div>
+      <div class="inv"><span><b>convexity ≥ 0</b> for option-free bullets</span></div>
+      <div class="inv"><span><b>dP/dy = −modified·dirty</b> analytic identity</span></div>
+      <div class="inv"><span><b>DV01 &gt; 0</b>, positive-coupon bullets</span></div>
+      <div class="inv"><span><b>day-count dense-grid parity</b> vs QuantLib ≤ 1e-12 (2015–2030, six days/month)</span></div>
+      <div class="inv"><span><b>ACT/ACT ICMA</b> full period ⇒ year fraction exactly 1/f</span></div>
+      <div class="inv"><span><b>Determinism:</b> repeated/concurrent runs hash-identical; no unseeded randomness in src/</span></div>
+      <div class="inv"><span><b>Bad inputs fail at construction</b> with typed errors, not at pricing time</span></div>
+    </div>
+  </div>
+
+  <div class="grid-2" style="margin-top:18px">
+    <div class="panel reveal">
+      <h3>Cash-flow parity — 10,000-bond corpus vs QuantLib</h3>
+      <p style="font-size:.85rem;color:var(--muted);margin-bottom:12px">737,315 flows per run compared at tolerance <span class="mono">1e-12</span>, coupon + principal amounts per period, all six directly-oracled conventions. Coupons built as per-period rates <span class="mono">rate/(f·yf_i)</span> — the correction that closed a 0.95 max error down to machine precision.</p>
+      <dl class="kv">
+        <dt>Max error</dt><dd><b style="color:var(--ok)">2.274e-13</b> — mean 6.05e-15 (pure float64 rounding)</dd>
+        <dt>Per convention</dt><dd>ACT/360 · ACT/365F · 30/360 · 30E/360 all ≤ 2.274e-13; ISDA &amp; ICMA variants verified separately</dd>
+        <dt>Failing bonds</dt><dd><b>0</b> of 10,000</dd>
+      </dl>
+    </div>
+    <div class="panel reveal">
+      <h3>Price parity — 30/360 &amp; 30E/360, two-group rule</h3>
+      <p style="font-size:.85rem;color:var(--muted);margin-bottom:12px">Owner-approved scope: dirty-price parity vs QuantLib's <span class="mono">FixedRateBond</span> helpers, tolerance <span class="mono">1e-8</span>, after per-100 normalization (QL prices per 100 face).</p>
+      <dl class="kv">
+        <dt>Group A · settle ≠ day 31</dt><dd>30/360: <b style="color:var(--ok)">3.695e-12</b> (1,629 bonds) · 30E/360: <b style="color:var(--ok)">3.226e-12</b></dd>
+        <dt>Group B · settle = day 31</dt><dd>manual oracle instead of QL helpers: 30/360 <b style="color:var(--ok)">1.961e-12</b> (38 bonds) · 30E/360 <b style="color:var(--ok)">9.663e-13</b></dd>
+        <dt>Result</dt><dd><b style="color:var(--ok)">all groups ≤ 1e-8 — PASS</b>, 2,703 bonds priced, 0 failures</dd>
+      </dl>
+    </div>
+  </div>
+
+  <div class="fieldnote reveal">
+    <div class="fn-head">Field note — the day-31 QuantLib quirk (verified by probe, not assumed)</div>
+    <p><b>Failure class:</b> exactly {day_count = 30/360 AND settlement day-of-month = 31} — max error 3.337e-02 on 38 of 1,667 bonds; every other 30/360 bucket passed at ≤ 3.695e-12, and all 30E/360 bonds passed including day 31 (≤ 3.226e-12).</p>
+    <p><b>Cause:</b> QuantLib's pricing helpers apply the <b>unadjusted D1 = 31</b> inside the discount exponent while our convention adjusts it to 30 — a documented divergence in QL's helper, not in the day-count math (the dense-grid parity still passes at 1e-12).</p>
+    <p><b>Fix:</b> two-group oracle — direct QL comparison for settle ≠ 31; a hand-computed manual oracle for settle = 31. Printed example: bond-00050, QL dirty 100.44004028 vs manual oracle 100.43256587.</p>
+  </div>
+
+  <div class="panel reveal" style="margin-top:18px">
+    <h3>Edge cases — tested, not just listed</h3>
+    <div class="edge-chips">
+      <span>leap-day maturity</span><span>Feb 28/29/30/31 under 30/360 variants</span><span>settlement on a holiday</span><span>settlement on a weekend</span><span>settlement on a coupon date</span><span>settlement on an ex-coupon date</span><span>negative yields</span><span>yields near zero</span><span>yield &gt; 100%</span><span>100-year maturity</span><span>1-day stub</span><span>maturity before settlement</span><span>zero / negative coupon</span><span>NaN &amp; inf rejection</span><span>duplicated curve nodes</span><span>non-monotone curve nodes</span><span>1e6-bond batch</span><span>concurrent pricing calls</span>
+    </div>
+  </div>
+
+  <div class="pager reveal">
+    <a href="cli.html">← CLI &amp; Report</a>
+    <a href="repro.html">Next: Reproducibility →</a>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap foot-in">
+    <div><b>yubi_bond</b> · feature 07 — validation</div>
+    <div><a href="index.html">back to index</a></div>
+  </div>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

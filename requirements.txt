@@ -1,17 +1,10 @@
-# Full pinned lock (complete closure), generated from uv pip freeze
-# Python 3.10.22
-exceptiongroup==1.3.2
-hypothesis==6.168.5
-iniconfig==2.3.1
+# Runtime dependencies for the bond engine. The Dockerfile installs THIS file
+# only; dev/test dependencies live in requirements-dev.txt and web-only
+# dependencies in requirements-web.txt. Exact == pins equal to the installed
+# versions in .venv (Python 3.10.22; verified against
+# `uv pip freeze --python .venv/bin/python` -- the venv carries no pip).
+# Distribution names are the installed ones. Drift is caught by
+# tests/test_requirements.py.
 llvmlite==0.50.0
 numba==0.68.1
 numpy==2.2.6
-packaging==26.4
-pluggy==1.7.0
-pygments==2.21.0
-pytest==9.2.0
-quantlib==1.44
-quantlib-python==1.18
-sortedcontainers==2.4.0
-tomli==2.5.0
-typing-extensions==4.16.0

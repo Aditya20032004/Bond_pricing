@@ -10,8 +10,9 @@ never business days. Adjustment conventions:
                        month, fall back to the last business day of the
                        original month
 
-Calendars plug in through register_calendar(); the engine never hardcodes
-holiday data beyond the clearly-labeled synthetic calendars. Built-ins:
+Calendars plug in through register_calendar()/unregister_calendar(); the
+engine never hardcodes holiday data beyond the clearly-labeled synthetic
+calendars. Built-ins:
 weekends-only and test (synthetic), US and TARGET (real market settlement
 calendars, coverage 2002-2200; see docs/FINDINGS.md).
 """
@@ -74,6 +75,12 @@ class Calendar:
 
 _REGISTRY: Dict[str, Calendar] = {}
 
+# Names registered at module load (built-ins section below); these cannot be
+# unregistered -- same rule as the day-count, yield-convention and
+# instrument-type registries (daycount.py / yields.py / instruments.py).
+# String literals mirror the Calendar names registered below.
+_BUILTINS = ("weekends-only", "test", "US", "TARGET")
+
 
 def register_calendar(cal: Calendar) -> None:
     if not isinstance(cal, Calendar):
@@ -81,6 +88,18 @@ def register_calendar(cal: Calendar) -> None:
     if not cal.name:
         raise ValueError("calendar name must be non-empty")
     _REGISTRY[cal.name] = cal
+
+
+def unregister_calendar(name: str) -> None:
+    """Remove a custom calendar by name.
+
+    Built-in names CANNOT be unregistered (same rule as daycount.py,
+    yields.py and instruments.py); removing an unknown name raises KeyError
+    -- the same typed miss as get_calendar().
+    """
+    if name in _BUILTINS:
+        raise ValueError(f"built-in calendar {name!r} cannot be unregistered")
+    del _REGISTRY[name]  # KeyError for unknown names (typed miss, like get)
 
 
 def get_calendar(name: str) -> Calendar:

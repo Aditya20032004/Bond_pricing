@@ -128,9 +128,13 @@ def check_monotone(corpus, insts, settles, ys, results) -> List[Failure]:
     return fails
 
 
-def check_roundtrip(corpus, insts, settles, ys, results) -> List[Failure]:
+def check_roundtrip(corpus, insts, settles, ys, results,
+                    sample_size: int = ROUNDTRIP_SAMPLE) -> List[Failure]:
     rng = random.Random(ROUNDTRIP_SEED)
-    sample = rng.sample(range(len(corpus)), ROUNDTRIP_SAMPLE)
+    # min() keeps main()'s default-corpus sampling stream byte-identical
+    # (sample_size <= len(corpus) there); smaller corpora -- the web
+    # corpus-run endpoint (WEBAPP.md W2) -- sample everything they have.
+    sample = rng.sample(range(len(corpus)), min(sample_size, len(corpus)))
     fails: List[Failure] = []
     for i in sample:
         b, y, r = corpus[i], ys[i], results[i]
@@ -143,11 +147,14 @@ def check_roundtrip(corpus, insts, settles, ys, results) -> List[Failure]:
     return fails
 
 
-def check_determinism(corpus, results) -> List[Failure]:
-    """Regenerate + reprice the default corpus; the batch output hash must
-    match the first run's (two identical runs, same output hash)."""
+def check_determinism(corpus, results, n: int = DEFAULT_N,
+                      seed: int = DEFAULT_SEED) -> List[Failure]:
+    """Regenerate + reprice the corpus; the batch output hash must match the
+    first run's (two identical runs, same output hash).  The defaults
+    reproduce make run exactly; the web corpus-run endpoint passes its own
+    (n, seed) (WEBAPP.md W2)."""
     h1 = _batch_output_sha256(_batch_results(corpus, results))
-    corpus2 = generate(DEFAULT_N, DEFAULT_SEED)
+    corpus2 = generate(n, seed)
     insts2, settles2, ys2 = _build(corpus2)
     results2 = _batch.batch_price(insts2, settles2, ys2, 0)
     h2 = _batch_output_sha256(_batch_results(corpus2, results2))

@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>yubi-bond</title>
+  <link rel="stylesheet" href="/app.css">
+  <link rel="stylesheet" href="/css/3d.css">
+  <script type="module" src="/js/main.js"></script>
+</head>
+<body>
+  <header>
+    <h1>yubi-bond</h1>
+    <p class="tagline">Fixed-rate bond pricing, yield solving and schedules — computed by the local engine.</p>
+  </header>
+
+  <nav role="tablist" aria-label="Views">
+    <button type="button" data-view="pricer" aria-selected="true">Pricer</button>
+    <button type="button" data-view="yield" aria-selected="false">Yield solver</button>
+    <button type="button" data-view="schedule" aria-selected="false">Schedule</button>
+    <button type="button" data-view="batch" aria-selected="false">Batch</button>
+    <button type="button" data-view="curves" aria-selected="false">Curves</button>
+    <button type="button" data-view="ingest" aria-selected="false">Data ingest</button>
+    <button type="button" data-view="bench" aria-selected="false">Benchmarks</button>
+    <button type="button" data-view="about" aria-selected="false">About</button>
+  </nav>
+
+  <main>
+    <section id="view-pricer" role="tabpanel" aria-label="Pricer">
+      <h2>Pricer</h2>
+      <div id="picker-pricer" class="panel bond-picker"></div>
+      <form id="pr-form" class="panel">
+        <fieldset>
+          <legend>Bond</legend>
+          <label>Bond id <input id="pr-id" name="id" type="text"></label>
+          <label>Type <select id="pr-type" name="type"></select></label>
+          <label>Face <input id="pr-face" name="face" type="number" step="any" value="100"></label>
+          <label>Coupon rate <input id="pr-coupon" name="coupon_rate" type="number" step="any" value="0.05"></label>
+          <label>Rate unit
+            <select id="pr-rate-unit" name="rate_unit">
+              <option value="decimal">decimal</option>
+              <option value="percent">percent</option>
+              <option value="bps">bps</option>
+            </select>
+          </label>
+          <label>Frequency <select id="pr-frequency" name="frequency"></select></label>
+          <label>Day count <select id="pr-day-count" name="day_count"></select></label>
+          <label>Issue date <input id="pr-issue" name="issue_date" type="date" value="2024-01-15"></label>
+          <label>Maturity <input id="pr-maturity" name="maturity_date" type="date" value="2034-01-15"></label>
+          <label>Calendar <select id="pr-calendar" name="calendar"></select></label>
+          <label>Business-day convention <select id="pr-bd" name="bd_convention"></select></label>
+          <label class="check"><input id="pr-eom" name="eom" type="checkbox"> End-of-month</label>
+          <label>Principal fractions (amortizing) <input id="pr-fractions" name="principal_fractions" type="text" placeholder="0.5, 0.3, 0.2"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Pricing</legend>
+          <label>Settlement <input id="pr-settle" name="settlement_date" type="date" value="2024-06-15"></label>
+          <label>Yield <input id="pr-yield" name="yield" type="number" step="any" value="0.05"></label>
+          <label>Yield convention <select id="pr-yield-conv" name="yield_convention"></select></label>
+          <label>Ex-coupon days <input id="pr-ex" name="ex_coupon_days" type="number" step="1" min="0" value="0"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Price-yield curve range</legend>
+          <label>Lo yield (decimal) <input id="pr-py-lo" type="number" step="any" value="0.01"></label>
+          <label>Hi yield (decimal) <input id="pr-py-hi" type="number" step="any" value="0.09"></label>
+          <label>Points <input id="pr-py-points" type="number" step="1" min="1" max="200" value="41"></label>
+        </fieldset>
+        <div class="actions">
+          <button id="pr-submit" type="submit">Price</button>
+          <button id="pr-copy" type="button">Copy JSON</button>
+        </div>
+        <p id="pr-error" class="error" role="alert"></p>
+      </form>
+      <section id="pr-out" class="panel results" aria-live="polite"></section>
+      <section class="panel charts">
+        <div class="chart-grid">
+          <div>
+            <div id="pr-cf-chart" class="chart-box"></div>
+          </div>
+          <div>
+            <div id="pr-py-chart" class="chart-box"></div>
+          </div>
+        </div>
+        <fieldset>
+          <legend>Price surface (3D, yield range above)</legend>
+          <label>Yield grid points <input id="pr-sf-nyield" type="number" step="1" min="2" max="60" value="25"></label>
+          <label>Maturity grid points <input id="pr-sf-ntime" type="number" step="1" min="2" max="60" value="25"></label>
+          <div class="sf-segmented" role="group" aria-label="Price surface mode">
+            <button id="pr-sf-clean" type="button" aria-pressed="true">Clean</button>
+            <button id="pr-sf-dirty" type="button" aria-pressed="false">Dirty</button>
+          </div>
+        </fieldset>
+        <div id="pr-sf-chart" class="chart-box chart-box-3d"></div>
+      </section>
+    </section>
+
+    <section id="view-yield" role="tabpanel" aria-label="Yield solver" hidden>
+      <h2>Yield solver</h2>
+      <div id="picker-yield" class="panel bond-picker"></div>
+      <form id="yd-form" class="panel">
+        <fieldset>
+          <legend>Bond</legend>
+          <label>Bond id <input id="yd-id" name="id" type="text"></label>
+          <label>Type <select id="yd-type" name="type"></select></label>
+          <label>Face <input id="yd-face" name="face" type="number" step="any" value="100"></label>
+          <label>Coupon rate <input id="yd-coupon" name="coupon_rate" type="number" step="any" value="0.05"></label>
+          <label>Rate unit
+            <select id="yd-rate-unit" name="rate_unit">
+              <option value="decimal">decimal</option>
+              <option value="percent">percent</option>
+              <option value="bps">bps</option>
+            </select>
+          </label>
+          <label>Frequency <select id="yd-frequency" name="frequency"></select></label>
+          <label>Day count <select id="yd-day-count" name="day_count"></select></label>
+          <label>Issue date <input id="yd-issue" name="issue_date" type="date" value="2024-01-15"></label>
+          <label>Maturity <input id="yd-maturity" name="maturity_date" type="date" value="2034-01-15"></label>
+          <label>Calendar <select id="yd-calendar" name="calendar"></select></label>
+          <label>Business-day convention <select id="yd-bd" name="bd_convention"></select></label>
+          <label class="check"><input id="yd-eom" name="eom" type="checkbox"> End-of-month</label>
+          <label>Principal fractions (amortizing) <input id="yd-fractions" name="principal_fractions" type="text" placeholder="0.5, 0.3, 0.2"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Solve</legend>
+          <label>Settlement <input id="yd-settle" name="settlement_date" type="date" value="2024-06-15"></label>
+          <label>Target price <input id="yd-price" name="price" type="number" step="any" value="100"></label>
+          <label>Yield convention <select id="yd-conv" name="yield_convention"></select></label>
+          <label>Ex-coupon days <input id="yd-ex" name="ex_coupon_days" type="number" step="1" min="0" value="0"></label>
+        </fieldset>
+        <div class="actions">
+          <button id="yd-submit" type="submit">Solve yield</button>
+          <button id="yd-copy" type="button">Copy JSON</button>
+        </div>
+        <p id="yd-error" class="error" role="alert"></p>
+      </form>
+      <section id="yd-out" class="panel results" aria-live="polite"></section>
+    </section>
+
+    <section id="view-schedule" role="tabpanel" aria-label="Schedule" hidden>
+      <h2>Schedule</h2>
+      <div id="picker-schedule" class="panel bond-picker"></div>
+      <form id="sc-form" class="panel">
+        <fieldset>
+          <legend>Bond</legend>
+          <label>Bond id <input id="sc-id" name="id" type="text"></label>
+          <label>Type <select id="sc-type" name="type"></select></label>
+          <label>Face <input id="sc-face" name="face" type="number" step="any" value="100"></label>
+          <label>Coupon rate <input id="sc-coupon" name="coupon_rate" type="number" step="any" value="0.05"></label>
+          <label>Rate unit
+            <select id="sc-rate-unit" name="rate_unit">
+              <option value="decimal">decimal</option>
+              <option value="percent">percent</option>
+              <option value="bps">bps</option>
+            </select>
+          </label>
+          <label>Frequency <select id="sc-frequency" name="frequency"></select></label>
+          <label>Day count <select id="sc-day-count" name="day_count"></select></label>
+          <label>Issue date <input id="sc-issue" name="issue_date" type="date" value="2024-01-15"></label>
+          <label>Maturity <input id="sc-maturity" name="maturity_date" type="date" value="2034-01-15"></label>
+          <label>Calendar <select id="sc-calendar" name="calendar"></select></label>
+          <label>Business-day convention <select id="sc-bd" name="bd_convention"></select></label>
+          <label class="check"><input id="sc-eom" name="eom" type="checkbox"> End-of-month</label>
+          <label>Principal fractions (amortizing) <input id="sc-fractions" name="principal_fractions" type="text" placeholder="0.5, 0.3, 0.2"></label>
+        </fieldset>
+        <div class="actions">
+          <button id="sc-submit" type="submit">Show schedule</button>
+          <button id="sc-copy" type="button">Copy JSON</button>
+        </div>
+        <p id="sc-error" class="error" role="alert"></p>
+      </form>
+      <section id="sc-out" class="panel results" aria-live="polite"></section>
+    </section>
+    <section id="view-batch" role="tabpanel" aria-label="Batch" hidden>
+      <h2>Batch</h2>
+      <form id="bt-form" class="panel">
+        <fieldset>
+          <legend>Paste bond JSON (CLI batch item format, max 10000)</legend>
+          <label>Bonds JSON<textarea id="bt-json" rows="7" placeholder='[{"id": "sample", "face": 100.0, "coupon_rate": 0.05, "issue_date": "2020-01-15", "maturity_date": "2025-01-15", "frequency": 2, "day_count": "30/360", "settlement_date": "2022-08-30", "yield": 0.05}]'></textarea></label>
+          <label>Settlement override<input id="bt-settle" type="date"></label>
+          <label>Yield override<input id="bt-yield" type="number" step="any"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Generate corpus</legend>
+          <label>n (1..20000)<input id="bt-n" type="number" step="1" min="1" value="1000"></label>
+          <label>Seed<input id="bt-seed" type="number" step="1" value="12345"></label>
+        </fieldset>
+        <div class="actions">
+          <button id="bt-run" type="submit">Price batch</button>
+          <button id="bt-corpus" type="button">Generate corpus</button>
+          <button id="bt-copy" type="button">Copy JSON</button>
+        </div>
+        <p id="bt-error" class="error" role="alert"></p>
+      </form>
+      <section id="bt-out" class="panel results" aria-live="polite"></section>
+    </section>
+
+    <section id="view-curves" role="tabpanel" aria-label="Curves" hidden>
+      <h2>Curves</h2>
+      <div id="picker-curves" class="panel bond-picker"></div>
+      <form id="cv-form" class="panel">
+        <fieldset>
+          <legend>Curve (CSV or JSON text)</legend>
+          <label>Curve text<textarea id="cv-text" rows="6" placeholder="tenor_years,zero_rate&#10;0.5,0.03&#10;1.0,0.035"></textarea></label>
+          <div class="actions curve-actions">
+            <button id="cv-sample" type="button">Load sample curve</button>
+            <button id="cv-plot" type="button">Plot curve</button>
+          </div>
+          <label>Upload file (text)<input id="cv-file" type="file" accept=".csv,.json,.txt"></label>
+          <label>Interpolation<select id="cv-interp" name="interp">
+            <option value="linear_zero">linear_zero</option>
+            <option value="loglinear_df">loglinear_df</option>
+          </select></label>
+        </fieldset>
+        <fieldset>
+          <legend>Bond</legend>
+          <label>Bond id <input id="cv-id" name="id" type="text"></label>
+          <label>Type <select id="cv-type" name="type"></select></label>
+          <label>Face <input id="cv-face" name="face" type="number" step="any" value="100"></label>
+          <label>Coupon rate <input id="cv-coupon" name="coupon_rate" type="number" step="any" value="0.05"></label>
+          <label>Rate unit
+            <select id="cv-rate-unit" name="rate_unit">
+              <option value="decimal">decimal</option>
+              <option value="percent">percent</option>
+              <option value="bps">bps</option>
+            </select>
+          </label>
+          <label>Frequency <select id="cv-frequency" name="frequency"></select></label>
+          <label>Day count <select id="cv-day-count" name="day_count"></select></label>
+          <label>Issue date <input id="cv-issue" name="issue_date" type="date" value="2024-01-15"></label>
+          <label>Maturity <input id="cv-maturity" name="maturity_date" type="date" value="2034-01-15"></label>
+          <label>Calendar <select id="cv-calendar" name="calendar"></select></label>
+          <label>Business-day convention <select id="cv-bd" name="bd_convention"></select></label>
+          <label class="check"><input id="cv-eom" name="eom" type="checkbox"> End-of-month</label>
+          <label>Principal fractions (amortizing) <input id="cv-fractions" name="principal_fractions" type="text" placeholder="0.5, 0.3, 0.2"></label>
+          <label>Settlement <input id="cv-settle" name="settlement_date" type="date" value="2024-06-15"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Z-spread</legend>
+          <label>Target dirty price <input id="cv-target" type="number" step="any" value="100"></label>
+        </fieldset>
+        <div class="actions">
+          <button id="cv-price" type="submit">Price on curve</button>
+          <button id="cv-z" type="button">Solve Z-spread</button>
+          <button id="cv-corpus" type="button">Price corpus on this curve</button>
+          <button id="cv-copy" type="button">Copy JSON</button>
+        </div>
+        <p id="cv-error" class="error" role="alert"></p>
+      </form>
+      <section class="panel charts">
+        <div class="chart-grid">
+          <div>
+            <div id="cv-zero-chart" class="chart-box"></div>
+          </div>
+          <div>
+            <div id="cv-df-chart" class="chart-box"></div>
+          </div>
+          <div>
+            <div id="cv-flow-chart" class="chart-box"></div>
+          </div>
+        </div>
+      </section>
+      <section id="cv-analytics" class="panel charts" aria-live="polite" hidden></section>
+      <section id="cv-out" class="panel results" aria-live="polite"></section>
+    </section>
+
+    <section id="view-ingest" role="tabpanel" aria-label="Data ingest" hidden>
+      <h2>Data ingest</h2>
+      <form id="ig-form" class="panel">
+        <fieldset>
+          <legend>Validation</legend>
+          <label>Kind<select id="ig-kind">
+            <option value="bonds">bonds</option>
+            <option value="quotes">quotes</option>
+            <option value="curve">curve</option>
+          </select></label>
+          <label>Format<select id="ig-format">
+            <option value="csv">csv</option>
+            <option value="json">json</option>
+          </select></label>
+          <label>As-of date (required for quotes)<input id="ig-as-of" type="date"></label>
+          <label>Max age days<input id="ig-max-age" type="number" step="1" min="0" value="5"></label>
+          <label>Source name (optional)<input id="ig-source" type="text" placeholder="defaults to kind.format"></label>
+        </fieldset>
+        <fieldset>
+          <legend>Content (text only)</legend>
+          <label>Text<textarea id="ig-text" rows="8"></textarea></label>
+        </fieldset>
+        <div class="actions">
+          <button id="ig-run" type="submit">Validate</button>
+          <button id="ig-copy" type="button">Copy JSON</button>
+        </div>
+        <p id="ig-error" class="error" role="alert"></p>
+      </form>
+      <section id="ig-out" class="panel results" aria-live="polite"></section>
+    </section>
+
+    <section id="view-bench" role="tabpanel" aria-label="Benchmarks" hidden>
+      <h2>Benchmarks</h2>
+      <div class="panel">
+        <div class="actions">
+          <button id="bn-load" type="button">Load benchmarks</button>
+          <button id="bn-copy" type="button">Copy JSON</button>
+        </div>
+        <p id="bn-error" class="error" role="alert"></p>
+      </div>
+      <section id="bn-out" class="panel results" aria-live="polite"></section>
+    </section>
+
+    <section id="view-about" role="tabpanel" aria-label="About" hidden>
+      <h2>About</h2>
+      <section id="ab-out" class="panel results" aria-live="polite"></section>
+    </section>
+  </main>
+</body>
+</html>

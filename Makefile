@@ -8,7 +8,7 @@ PY   := $(VENV)/bin/python
 # `python -m yubi_bond.cli` / `python -m yubi_bond.report` resolve.
 export PYTHONPATH := $(CURDIR)/src
 
-.PHONY: venv deps run report test bench ingest clean
+.PHONY: venv deps run report test bench ingest web-deps web web-test docs-check clean
 
 venv:
 	@if test -x $(PY); then \
@@ -21,11 +21,14 @@ venv:
 		echo "ERROR: need python3.10 or uv on PATH" >&2; exit 1; \
 	fi
 
+# make deps: dev/test environment -- runtime pins plus pytest/hypothesis and
+# the QuantLib oracle, from requirements-dev.txt. The Dockerfile installs
+# requirements.txt (runtime only).
 deps: venv
 	@if test -x $(VENV)/bin/pip; then \
-		$(PY) -m pip install --quiet -r requirements.txt; \
+		$(PY) -m pip install --quiet -r requirements-dev.txt; \
 	elif command -v uv >/dev/null 2>&1; then \
-		uv pip install --quiet --python $(PY) -r requirements.txt; \
+		uv pip install --quiet --python $(PY) -r requirements-dev.txt; \
 	else \
 		echo "ERROR: no pip in $(VENV) and no uv on PATH" >&2; exit 1; \
 	fi
@@ -56,6 +59,31 @@ ingest: venv deps
 # the benchmark (separate target).
 bench: venv deps
 	$(PY) bench/run_bench.py
+
+# make web-deps: install the web-only dependencies into .venv (WEBAPP.md section 7).
+web-deps: venv
+	@if test -x $(VENV)/bin/pip; then \
+		$(PY) -m pip install --quiet -r requirements-web.txt; \
+	elif command -v uv >/dev/null 2>&1; then \
+		uv pip install --quiet --python $(PY) -r requirements-web.txt; \
+	else \
+		echo "ERROR: no pip in $(VENV) and no uv on PATH" >&2; exit 1; \
+	fi
+
+# make web: serve the frontend at / and the API under /api on 127.0.0.1:8000
+# (no auth — local tool, WEBAPP.md section 5).
+web: venv deps web-deps
+	$(PY) -m uvicorn yubi_web.app:app --host 127.0.0.1 --port 8000
+
+# make web-test: run tests/web only.  Every web test starts with
+# importorskip("fastapi"), so the core suite passes without web deps.
+web-test: venv deps web-deps
+	$(PY) -m pytest tests/web -q
+
+# make docs-check: validate the documentation set (tools/check_docs.py --strict).
+# Standard library only; exits 1 and prints every problem if a check fails.
+docs-check: venv
+	$(PY) tools/check_docs.py --strict
 
 clean:
 	rm -rf $(VENV) .pytest_cache .hypothesis out

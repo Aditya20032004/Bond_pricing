@@ -1,0 +1,336 @@
+/* yubi-bond frontend styles (WEBAPP.md section 6).
+ *
+ * Light and dark themes via CSS variables + prefers-color-scheme; responsive
+ * down to 380 px (single-column fields, scrollable tables); tabular
+ * right-aligned numbers; charts follow the theme through fill/stroke vars.
+ * No url() references of any kind (section 1: no external URL).
+ */
+
+:root {
+  --bg: #ffffff;
+  --panel: #f6f7f9;
+  --border: #d7dbe0;
+  --foreground: #1a1d21;
+  --muted: #5c6570;
+  --accent: #2563eb;
+  --accent-contrast: #ffffff;
+  --danger: #b00020;
+  --chart-fill: #2563eb;
+  --chart-line: #2563eb;
+  --chart-axis: #5c6570;
+  --chart-grid: #e3e7ec;
+  /* Okabe-Ito categorical palette, light variants (WEBAPP.md section 14). */
+  --chart-1: #e69f00; /* orange */
+  --chart-2: #56b4e9; /* sky blue */
+  --chart-3: #009e73; /* bluish green */
+  --chart-4: #f0e442; /* yellow */
+  --chart-5: #0072b2; /* blue */
+  --chart-6: #d55e00; /* vermillion */
+  --chart-7: #cc79a7; /* reddish purple */
+  --chart-8: #000000; /* black */
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #101418;
+    --panel: #1a2026;
+    --border: #2c343d;
+    --foreground: #e6e9ec;
+    --muted: #9aa4af;
+    --accent: #6ea8fe;
+    --accent-contrast: #0b1220;
+    --danger: #ff6b6b;
+    --chart-fill: #6ea8fe;
+    --chart-line: #6ea8fe;
+    --chart-axis: #9aa4af;
+    --chart-grid: #2a3342;
+    /* Okabe-Ito categorical palette, dark variants (section 14): lighter
+       hues so every colour reads on the dark background; black becomes grey. */
+    --chart-1: #f0b13e; /* orange */
+    --chart-2: #79c6ef; /* sky blue */
+    --chart-3: #17bd8d; /* bluish green */
+    --chart-4: #f2e85f; /* yellow */
+    --chart-5: #5b9ee8; /* blue */
+    --chart-6: #ea7430; /* vermillion */
+    --chart-7: #dd8fb9; /* reddish purple */
+    --chart-8: #c9d1d9; /* grey (Okabe-Ito black, invisible on dark) */
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--foreground);
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  line-height: 1.5;
+  padding: 16px;
+}
+
+header h1 { margin: 0 0 4px; font-size: 1.5rem; }
+.tagline { margin: 0 0 16px; color: var(--muted); font-size: 0.9rem; }
+
+nav[role="tablist"] { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+nav[role="tablist"] button {
+  background: var(--panel);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font: inherit;
+  cursor: pointer;
+}
+nav[role="tablist"] button[aria-selected="true"] {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
+}
+nav[role="tablist"] button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.panel {
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px;
+  margin-bottom: 14px;
+}
+
+fieldset {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  margin: 0 0 12px;
+  padding: 10px;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+}
+legend { color: var(--muted); font-size: 0.85rem; padding: 0 6px; }
+
+label { display: flex; flex-direction: column; gap: 4px; font-size: 0.9rem; }
+label.check { flex-direction: row; align-items: center; gap: 8px; }
+
+input, select, textarea {
+  background: var(--bg);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 7px 9px;
+  font: inherit;
+  min-width: 0;
+}
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.actions { display: flex; gap: 10px; margin-top: 4px; flex-wrap: wrap; }
+.actions button {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  padding: 8px 16px;
+  font: inherit;
+  cursor: pointer;
+}
+.actions button:disabled { opacity: 0.55; cursor: default; }
+
+/* H5a: Clean/Dirty segmented control -- aria-pressed drives the visible
+   active state; inline-flex + justify-self:start keep the buttons at content
+   width, aligned with the fieldset inputs instead of stretched across it. */
+.sf-segmented { display: inline-flex; justify-self: start; margin-top: 2px; }
+.sf-segmented button {
+  background: var(--bg); color: var(--muted);
+  border: 1px solid var(--border); padding: 7px 16px;
+  font: inherit; cursor: pointer;
+}
+.sf-segmented button:first-child { border-radius: 8px 0 0 8px; }
+.sf-segmented button:last-child { border-radius: 0 8px 8px 0; }
+.sf-segmented button + button { border-left: none; }
+.sf-segmented button[aria-pressed="true"] {
+  background: var(--accent); color: var(--accent-contrast); border-color: var(--accent);
+}
+.sf-segmented button:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+.error {
+  color: var(--danger);
+  min-height: 1.2em;
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.results h3, .charts h3 { margin: 10px 0 6px; font-size: 1rem; }
+dl.kv { display: grid; grid-template-columns: minmax(140px, auto) 1fr; gap: 4px 12px; margin: 0 0 10px; }
+dl.kv dt { color: var(--muted); font-size: 0.85rem; }
+dl.kv dd { margin: 0; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+
+.table-wrap { overflow-x: auto; }
+table.data { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
+table.data caption { text-align: left; color: var(--muted); font-size: 0.85rem; padding: 6px 0; }
+table.data th, table.data td { border-bottom: 1px solid var(--border); padding: 6px 10px; text-align: left; }
+table.data td.num, table.data th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+.chart-box { margin-bottom: 12px; }
+svg.chart {
+  width: 100%;
+  height: auto;
+  display: block;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+.bar { fill: var(--chart-fill); }
+.line { fill: none; stroke: var(--chart-line); stroke-width: 2; }
+.axis { fill: var(--chart-axis); font-size: 11px; }
+
+textarea { resize: vertical; min-height: 4.5em; }
+
+.pager { display: flex; gap: 10px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.pager button {
+  background: var(--panel);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 12px;
+  font: inherit;
+  cursor: pointer;
+}
+.pager button:disabled { opacity: 0.55; cursor: default; }
+.pager span { color: var(--muted); font-size: 0.9rem; }
+
+ul.fail-list { margin: 6px 0; padding-left: 20px; color: var(--danger); font-size: 0.9rem; overflow-wrap: anywhere; }
+.about-row { margin: 4px 0; }
+.about-row strong { color: var(--accent); }
+.about-list { margin: 6px 0; padding-left: 20px; }
+.about-list li { margin-bottom: 4px; }
+.notice { color: var(--muted); }
+
+/* Shared bond picker (WEBAPP.md section 11, F2): selected-bond line, page
+   controls and browse rows atop the bond views.  Theme variables only, so
+   light and dark both work; the batch table scrolls inside .table-wrap. */
+.picker-current { margin: 0 0 8px; font-size: 0.9rem; overflow-wrap: anywhere; }
+.picker-jump { width: 7em; }
+.picker-rows { margin-top: 8px; }
+.picker-row {
+  display: flex; gap: 10px; align-items: baseline; justify-content: space-between;
+  border-bottom: 1px solid var(--border); padding: 6px 0; font-size: 0.9rem;
+}
+.picker-row:last-child { border-bottom: 0; }
+.picker-summary { overflow-wrap: anywhere; }
+.picker-row button {
+  background: var(--accent); color: var(--accent-contrast);
+  border: 1px solid var(--accent); border-radius: 6px;
+  padding: 4px 12px; font: inherit; cursor: pointer; flex: none;
+}
+.picker-row button:disabled { opacity: 0.55; cursor: default; }
+
+/* Use button inside the batch bond table (table.data cells). */
+table.data .use {
+  background: var(--accent); color: var(--accent-contrast);
+  border: 1px solid var(--accent); border-radius: 6px;
+  padding: 3px 10px; font: inherit; cursor: pointer;
+}
+table.data .use:disabled { opacity: 0.55; cursor: default; }
+
+@media (max-width: 560px) {
+  body { padding: 10px; }
+  dl.kv { grid-template-columns: 1fr; }
+  dl.kv dt { margin-top: 6px; }
+}
+
+/* Charts (WEBAPP.md section 14): card, axes, tooltip, palette, focus ring. */
+.chart-card {
+  border: 1px solid var(--border); border-radius: 12px;
+  background: linear-gradient(180deg, var(--panel), var(--bg));
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.10);
+  padding: 14px 16px; margin-bottom: 16px;
+}
+.chart-title { font-size: 14px; margin: 0 0 8px; }
+.chart-desc { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.chart-controls { min-height: 30px; }
+.chart-reset, .chart-legend-toggle {
+  font: inherit; font-size: 12px; color: var(--foreground); cursor: pointer;
+  background: transparent; border: 1px solid var(--border); border-radius: 6px;
+  padding: 3px 10px;
+}
+.chart-legend-toggle[aria-pressed="false"] { opacity: 0.45; }
+.chart-legend { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; font-size: 12px; }
+.chart-legend-item { display: inline-flex; align-items: center; gap: 6px; }
+.chart-legend-swatch { width: 10px; height: 10px; border-radius: 2px; background: currentColor; }
+/* H5a: the "Hide principal" action sits at the far end of the legend row. */
+.chart-hide-principal { margin-left: auto; }
+.chart-plot { position: relative; }
+.chart-plot:focus-visible, .chart-canvas:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chart-svg { display: block; }
+.chart-canvas { display: block; width: 100%; height: 320px; }
+.chart-axis-tick { font-size: 12px; fill: var(--chart-axis); }
+/* H5a: -45deg category labels when thinning still leaves them tight.
+   Rotation is styling, never geometry (§14); the fill-box origin at the
+   label's bottom-centre keeps the tick anchor under the text. */
+.chart-axis-tick-rotated {
+  transform-box: fill-box; transform-origin: 50% 100%;
+  transform: rotate(-45deg);
+}
+.chart-axis-title { font-size: 12px; font-weight: 600; fill: var(--chart-axis); }
+.chart-grid-line { stroke: var(--chart-grid); stroke-width: 1; }
+.chart-axis-line { stroke: var(--chart-axis); stroke-opacity: 0.5; }
+.chart-line-path { fill: none; stroke: currentColor; stroke-width: 2; }
+.chart-area-stop-a { stop-color: currentColor; stop-opacity: 0.30; }
+.chart-area-stop-b { stop-color: currentColor; stop-opacity: 0.02; }
+.chart-halo { fill: currentColor; opacity: 0.25; }
+.chart-marker { fill: currentColor; stroke: var(--bg); stroke-width: 1.5; }
+/* H5a: current-yield/price marker -- dashed guides to both axes (same dash
+   pattern as the crosshair) and a bold value label. */
+.chart-guide-dashed { stroke: var(--chart-axis); stroke-dasharray: 4 3; stroke-opacity: 0.7; }
+.chart-marker-label { font-weight: 600; fill: var(--foreground); }
+.chart-bar { fill: currentColor; }
+.chart-hist-bar { fill: var(--chart-3); }
+.chart-bar-active { stroke: var(--foreground); stroke-width: 2; }
+.chart-crosshair { stroke: var(--chart-axis); stroke-dasharray: 4 3; visibility: hidden; }
+.chart-crosshair.is-active { visibility: visible; }
+.chart-select { fill: var(--accent); fill-opacity: 0.12; stroke: var(--accent); }
+.chart-overlay { fill: none; pointer-events: all; cursor: crosshair; }
+.chart-tooltip {
+  position: fixed; z-index: 50; pointer-events: none; max-width: 280px;
+  background: var(--foreground); color: var(--bg); font-size: 12px;
+  padding: 4px 8px; border-radius: 6px; opacity: 0; visibility: hidden;
+  transition: opacity 120ms ease;
+}
+.chart-tooltip.is-visible { opacity: 1; visibility: visible; }
+.chart-series-1 { color: var(--chart-1); }
+.chart-series-2 { color: var(--chart-2); }
+.chart-series-3 { color: var(--chart-3); }
+.chart-series-4 { color: var(--chart-4); }
+.chart-series-5 { color: var(--chart-5); }
+.chart-series-6 { color: var(--chart-6); }
+.chart-series-7 { color: var(--chart-7); }
+.chart-series-8 { color: var(--chart-8); }
+@keyframes chart-draw-in { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+.chart-draw { stroke-dasharray: 1; animation: chart-draw-in 700ms ease-out; }
+@media (prefers-reduced-motion: reduce) {
+  .chart-draw { animation: none; }
+  .chart-tooltip { transition: none; }
+}
+
+/* H4 layout: responsive chart grids, heights, stat cards, colour-by row.
+   Line/2D charts keep min-height 320px, 3D charts 480px (the view3d engine
+   reads its canvas box height); one column below 900px so nothing is
+   squeezed on narrow screens.  Label sizes stay CSS classes (§5). */
+.chart-grid {
+  display: grid; gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+}
+@media (max-width: 900px) { .chart-grid { grid-template-columns: 1fr; } }
+.chart-box { min-height: 320px; }
+.chart-box-3d { min-height: 480px; }
+.chart-box-3d .chart-canvas { height: 480px; }
+.curve-actions { align-self: start; }
+.stat-grid {
+  display: grid; gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+  margin: 0 0 12px;
+}
+.stat-card { border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; background: var(--bg); }
+.stat-label { display: block; color: var(--muted); font-size: 0.78rem; margin-bottom: 2px; }
+.stat-value { font-size: 1rem; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.chart-select-label { max-width: 240px; margin-bottom: 10px; }

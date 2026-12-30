@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>yubi_bond — Feature Map · High-Precision Bond Pricing Engine</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0d13; --bg2:#0d111a; --panel:#121722; --panel2:#171e2c;
+    --line:rgba(148,163,184,.14); --line2:rgba(148,163,184,.24);
+    --ink:#e8ebf1; --muted:#9aa5b8; --faint:#69748a;
+    --accent:#f0b542; --accent-soft:rgba(240,181,66,.12); --accent-line:rgba(240,181,66,.35);
+    --ok:#57d78a; --bad:#f07a6a;
+    --sans:'Space Grotesk',ui-sans-serif,system-ui,'Segoe UI',sans-serif;
+    --mono:'IBM Plex Mono',ui-monospace,'SFMono-Regular',Menlo,Consolas,monospace;
+    --maxw:1120px;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+  body{
+    background:var(--bg); color:var(--ink); font-family:var(--sans);
+    font-size:16px; line-height:1.55; text-wrap:pretty;
+    -webkit-font-smoothing:antialiased;
+  }
+  ::selection{background:var(--accent-soft);color:var(--ink)}
+  a{color:var(--accent);text-decoration:none}
+  a:hover{text-decoration:underline}
+  .wrap{max-width:var(--maxw);margin:0 auto;padding:0 24px}
+  .mono{font-family:var(--mono)}
+
+  /* ---- scroll progress ---- */
+  #progress{position:fixed;top:0;left:0;height:2px;width:0;background:var(--accent);z-index:60;transition:width .1s linear}
+
+  /* ---- nav ---- */
+  nav{position:sticky;top:0;z-index:50;background:rgba(10,13,19,.88);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .nav-in{max-width:var(--maxw);margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:22px}
+  .brand{font-family:var(--mono);font-weight:600;font-size:.95rem;letter-spacing:.02em;white-space:nowrap}
+  .brand span{color:var(--accent)}
+  .nav-links{display:flex;gap:16px;margin-left:auto;flex-wrap:wrap}
+  .nav-links a{color:var(--muted);font-size:.82rem;font-family:var(--mono)}
+  .nav-links a:hover{color:var(--ink);text-decoration:none}
+  .nav-badge{font-family:var(--mono);font-size:.72rem;color:var(--accent);border:1px solid var(--accent-line);background:var(--accent-soft);padding:3px 9px;border-radius:999px;white-space:nowrap}
+
+  /* ---- hero ---- */
+  header{border-bottom:1px solid var(--line);background:
+    radial-gradient(900px 420px at 82% -10%,rgba(240,181,66,.07),transparent 60%),
+    radial-gradient(700px 380px at -10% 30%,rgba(87,215,138,.045),transparent 55%),var(--bg2)}
+  .hero{display:grid;grid-template-columns:1.15fr .85fr;gap:44px;align-items:center;padding:64px 0 56px}
+  .kicker{font-family:var(--mono);font-size:.75rem;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);margin-bottom:18px}
+  h1{font-size:clamp(2.1rem,4.4vw,3.2rem);line-height:1.12;font-weight:700;letter-spacing:-.02em;max-width:20ch}
+  h1 em{font-style:normal;color:var(--accent)}
+  .lede{color:var(--muted);font-size:1.02rem;max-width:52ch;margin-top:16px}
+  .chips{display:flex;flex-wrap:wrap;gap:10px;margin-top:26px}
+  .chip{font-family:var(--mono);font-size:.78rem;color:var(--muted);border:1px solid var(--line2);background:var(--panel);padding:6px 12px;border-radius:8px}
+  .chip b{color:var(--ink);font-weight:600}
+
+  .curve-card{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px 18px 14px}
+  .curve-head{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px}
+  .curve-head .t{font-family:var(--mono);font-size:.75rem;color:var(--muted);letter-spacing:.06em;text-transform:uppercase}
+  .curve-head .s{font-family:var(--mono);font-size:.72rem;color:var(--faint)}
+  svg.curve{width:100%;height:auto;display:block}
+  .curve path.line{stroke:var(--accent);stroke-width:2.5;fill:none;stroke-linecap:round}
+  .curve .grid-l{stroke:var(--line);stroke-width:1}
+  .curve .axis{stroke:var(--line2);stroke-width:1}
+  .curve text{font-family:var(--mono);font-size:10px;fill:var(--faint)}
+  .curve .dot{fill:var(--accent)}
+  .curve .halo{fill:rgba(240,181,66,.18)}
+  .curve-foot{font-family:var(--mono);font-size:.72rem;color:var(--faint);margin-top:10px;border-top:1px dashed var(--line);padding-top:10px}
+  .curve-foot b{color:var(--muted);font-weight:500}
+
+  /* ---- stats band ---- */
+  .stats{border-bottom:1px solid var(--line);background:var(--bg)}
+  .stats-in{max-width:var(--maxw);margin:0 auto;display:grid;grid-template-columns:repeat(6,1fr);}
+  .stat{padding:26px 20px;border-left:1px solid var(--line)}
+  .stat:first-child{border-left:none}
+  .stat .v{font-family:var(--mono);font-size:1.45rem;font-weight:600;color:var(--ink);letter-spacing:-.01em}
+  .stat .v small{font-size:.85rem;color:var(--muted);font-weight:400}
+  .stat .k{font-size:.76rem;color:var(--faint);margin-top:4px;letter-spacing:.02em}
+  .stat.hl .v{color:var(--accent)}
+
+  /* ---- sections ---- */
+  section{padding:72px 0;border-bottom:1px solid var(--line)}
+  section:nth-of-type(even){background:var(--bg2)}
+  .sec-head{display:flex;align-items:baseline;gap:16px;margin-bottom:10px}
+  .sec-idx{font-family:var(--mono);font-size:.8rem;color:var(--accent);letter-spacing:.1em}
+  h2{font-size:1.55rem;font-weight:700;letter-spacing:-.01em}
+  .sec-sub{color:var(--muted);max-width:70ch;margin-bottom:34px;font-size:.95rem}
+  h3{font-size:1.02rem;font-weight:600;margin-bottom:12px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px}
+  .panel + .panel{margin-top:18px}
+  .grid-2{display:grid;grid-template-columns:1fr 1fr;gap:18px}
+  .grid-64{display:grid;grid-template-columns:1.4fr 1fr;gap:18px;align-items:start}
+
+  /* reveal animation (JS-gated) */
+  .js .reveal{opacity:0;transform:translateY(18px);transition:opacity .6s ease,transform .6s cubic-bezier(.2,.7,.3,1)}
+  .js .reveal.in{opacity:1;transform:none}
+
+  /* ---- tables ---- */
+  table{width:100%;border-collapse:collapse;font-size:.88rem}
+  th{font-family:var(--mono);font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--faint);text-align:left;padding:10px 12px;border-bottom:1px solid var(--line2)}
+  td{padding:11px 12px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--muted)}
+  tr:hover td{background:rgba(148,163,184,.05)}
+  td.name{color:var(--ink);font-weight:600;white-space:nowrap}
+  td .formula{font-family:var(--mono);font-size:.8rem;color:var(--accent)}
+  .tag{display:inline-block;font-family:var(--mono);font-size:.7rem;padding:2px 8px;border-radius:6px;border:1px solid var(--line2);color:var(--muted)}
+  .tag.ok{color:var(--ok);border-color:rgba(87,215,138,.35);background:rgba(87,215,138,.08)}
+  .tag.hand{color:var(--accent);border-color:var(--accent-line);background:var(--accent-soft)}
+
+  /* ---- lists ---- */
+  ul.feat{list-style:none;display:grid;gap:12px}
+  ul.feat li{display:grid;grid-template-columns:auto 1fr;gap:12px;align-items:start;color:var(--muted);font-size:.92rem}
+  ul.feat li::before{content:"▸";color:var(--accent);font-family:var(--mono);margin-top:1px}
+  ul.feat li b{color:var(--ink);font-weight:600}
+  .codefmt{font-family:var(--mono);font-size:.82rem;color:var(--accent);background:var(--panel2);border:1px solid var(--line);border-radius:8px;padding:10px 14px;overflow-x:auto;white-space:pre}
+
+  .kv{display:grid;grid-template-columns:auto 1fr;gap:6px 16px;font-size:.85rem}
+  .kv dt{font-family:var(--mono);color:var(--faint);font-size:.76rem;text-transform:uppercase;letter-spacing:.05em;padding-top:2px}
+  .kv dd{color:var(--muted)}
+  .kv dd b{color:var(--ink);font-weight:600}
+
+  /* metric chips */
+  .metrics{display:grid;grid-template-columns:repeat(2,1fr);gap:12px}
+  .metric{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:14px 16px;transition:border-color .2s,transform .2s}
+  .metric:hover{border-color:var(--accent-line);transform:translateY(-2px)}
+  .metric .n{font-weight:600;font-size:.92rem;margin-bottom:4px}
+  .metric .f{font-family:var(--mono);font-size:.76rem;color:var(--accent)}
+  .metric .d{font-size:.78rem;color:var(--faint);margin-top:5px}
+
+  /* solver pipeline */
+  .pipe{display:grid;gap:0}
+  .pipe-step{display:grid;grid-template-columns:34px 1fr;gap:14px;position:relative;padding-bottom:22px}
+  .pipe-step:last-child{padding-bottom:0}
+  .pipe-step::before{content:"";position:absolute;left:16px;top:34px;bottom:0;width:1px;background:var(--line2)}
+  .pipe-step:last-child::before{display:none}
+  .pipe-num{width:34px;height:34px;border-radius:50%;border:1px solid var(--accent-line);background:var(--accent-soft);color:var(--accent);font-family:var(--mono);font-size:.8rem;display:flex;align-items:center;justify-content:center;z-index:1}
+  .pipe-step.fail .pipe-num{border-color:rgba(240,122,106,.4);background:rgba(240,122,106,.1);color:var(--bad)}
+  .pipe-step h4{font-size:.92rem;font-weight:600;margin-bottom:3px}
+  .pipe-step p{font-size:.83rem;color:var(--muted)}
+  .pipe-step p .mono{color:var(--faint);font-size:.78rem}
+
+  /* timing bars */
+  .bars{display:grid;gap:14px}
+  .bar-row{display:grid;grid-template-columns:110px 1fr 74px;gap:12px;align-items:center}
+  .bar-row .lbl{font-family:var(--mono);font-size:.78rem;color:var(--muted)}
+  .bar-track{height:10px;background:var(--panel2);border:1px solid var(--line);border-radius:6px;overflow:hidden}
+  .bar-fill{height:100%;width:0;background:linear-gradient(90deg,rgba(240,181,66,.55),var(--accent));border-radius:5px;transition:width 1s cubic-bezier(.2,.7,.3,1)}
+  .bar-row .val{font-family:var(--mono);font-size:.78rem;color:var(--ink);text-align:right}
+  .budget{margin-top:16px;font-size:.82rem;color:var(--faint)}
+  .budget b{color:var(--ok);font-weight:600}
+
+  /* terminal */
+  .term{background:#0c1017;border:1px solid var(--line);border-radius:12px;overflow:hidden}
+  .term-bar{display:flex;align-items:center;gap:8px;padding:10px 14px;border-bottom:1px solid var(--line);background:var(--panel)}
+  .term-dot{width:10px;height:10px;border-radius:50%;background:var(--line2)}
+  .term-dot:nth-child(1){background:#f07a6a}.term-dot:nth-child(2){background:#f0b542}.term-dot:nth-child(3){background:#57d78a}
+  .term-title{font-family:var(--mono);font-size:.72rem;color:var(--faint);margin-left:6px}
+  .term-body{padding:16px 18px;font-family:var(--mono);font-size:.78rem;line-height:1.65;color:var(--muted);overflow-x:auto;white-space:pre}
+  .term-body .p{color:var(--ok)}
+  .term-body .cmd{color:var(--ink)}
+  .term-body .hl{color:var(--accent)}
+  .term-body .dim{color:var(--faint)}
+
+  /* invariant checklist */
+  .invariants{display:grid;grid-template-columns:1fr 1fr;gap:8px 22px;counter-reset:inv}
+  .inv{display:grid;grid-template-columns:auto 1fr;gap:10px;align-items:start;font-size:.85rem;color:var(--muted);padding:7px 0;border-bottom:1px dashed var(--line)}
+  .inv::before{content:"✓";color:var(--ok);font-family:var(--mono);font-weight:600}
+  .inv b{color:var(--ink);font-weight:600}
+
+  /* field note */
+  .fieldnote{background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:10px;padding:20px 22px;margin-top:18px}
+  .fieldnote .fn-head{font-family:var(--mono);font-size:.72rem;letter-spacing:.1em;text-transform:uppercase;color:var(--accent);margin-bottom:8px}
+  .fieldnote p{font-size:.88rem;color:var(--muted)}
+  .fieldnote p + p{margin-top:8px}
+  .fieldnote b{color:var(--ink)}
+
+  /* edge chips */
+  .edge-chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .edge-chips span{font-family:var(--mono);font-size:.72rem;color:var(--muted);border:1px solid var(--line2);background:var(--panel2);padding:5px 10px;border-radius:999px;transition:border-color .2s,color .2s}
+  .edge-chips span:hover{border-color:var(--accent-line);color:var(--ink)}
+
+  /* module map */
+  .mods{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:10px}
+  .mod{background:var(--panel2);border:1px solid var(--line);border-radius:9px;padding:10px 13px;transition:border-color .2s,transform .2s}
+  .mod:hover{border-color:var(--accent-line);transform:translateY(-2px)}
+  .mod .m{font-family:var(--mono);font-size:.8rem;color:var(--ink);font-weight:500}
+  .mod .loc{font-family:var(--mono);font-size:.7rem;color:var(--faint);margin-top:2px}
+  .mod .role{font-size:.74rem;color:var(--muted);margin-top:4px}
+
+  footer{padding:34px 0 46px;color:var(--faint);font-size:.8rem}
+  .foot-in{display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap;font-family:var(--mono)}
+  .foot-in b{color:var(--muted);font-weight:500}
+
+  @media (max-width:920px){
+    .hero{grid-template-columns:1fr;padding:48px 0 40px}
+    .stats-in{grid-template-columns:repeat(3,1fr)}
+    .stat:nth-child(4){border-left:none}
+    .stats-in .stat{border-top:1px solid var(--line)}
+    .stats-in .stat:nth-child(-n+3){border-top:none}
+    .grid-2,.grid-64{grid-template-columns:1fr}
+    .invariants{grid-template-columns:1fr}
+    .metrics{grid-template-columns:1fr}
+    .nav-links{display:none}
+  }
+  @media (max-width:560px){
+    .stats-in{grid-template-columns:repeat(2,1fr)}
+    .stat{border-left:none;border-top:1px solid var(--line)}
+    .stat:nth-child(-n+2){border-top:none}
+    section{padding:52px 0}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    .js .reveal{opacity:1;transform:none;transition:none}
+    .bar-fill,.metric,.mod{transition:none}
+    .curve path.line{stroke-dasharray:none!important;stroke-dashoffset:0!important}
+  }
+</style>
+</head>
+<body>
+<div id="progress"></div>
+
+<nav>
+  <div class="nav-in">
+    <div class="brand">yubi<span>_</span>bond</div>
+    <div class="nav-links">
+      <a href="#daycounts">Day counts</a>
+      <a href="#schedules">Schedules</a>
+      <a href="#pricing">Pricing</a>
+      <a href="#risk">Risk</a>
+      <a href="#throughput">Throughput</a>
+      <a href="#cli">CLI</a>
+      <a href="#validation">Validation</a>
+      <a href="#repro">Reproducibility</a>
+    </div>
+    <div class="nav-badge">240 tests · parity ≤ 1e-8</div>
+  </div>
+</nav>
+
+<header>
+  <div class="wrap hero">
+    <div>
+      <div class="kicker reveal">Yubi Campus Challenge · Problem 1 · Engine complete</div>
+      <h1 class="reveal">A deterministic, high-throughput <em>bond pricing engine</em>.</h1>
+      <p class="lede reveal">Term-sheet conventions, day-count fractions, cash-flow schedules, street-convention pricing, risk metrics and a yield solver — every rule pinned to a single source of truth (<span class="mono">docs/CONVENTIONS.md</span>) and verified against QuantLib as a test-only oracle.</p>
+      <div class="chips reveal">
+        <div class="chip"><b>7</b> day-count conventions</div>
+        <div class="chip"><b>3</b> instrument types</div>
+        <div class="chip"><b>12</b> automated invariants</div>
+        <div class="chip">QuantLib <b>test-only</b> oracle</div>
+      </div>
+    </div>
+    <div class="curve-card reveal">
+      <div class="curve-head">
+        <div class="t">P(y) — price vs yield</div>
+        <div class="s">schematic · report draws the real curve</div>
+      </div>
+      <svg class="curve" viewBox="0 0 560 280" role="img" aria-label="Schematic decreasing convex price-vs-yield curve">
+        <line class="grid-l" x1="60" y1="70"  x2="540" y2="70"/>
+        <line class="grid-l" x1="60" y1="130" x2="540" y2="130"/>
+        <line class="grid-l" x1="60" y1="190" x2="540" y2="190"/>
+        <line class="axis" x1="60" y1="20" x2="60" y2="240"/>
+        <line class="axis" x1="60" y1="240" x2="540" y2="240"/>
+        <text x="30" y="26">price</text>
+        <text x="470" y="262">yield →</text>
+        <path id="pvline" class="line" pathLength="1"
+              d="M 66 52 C 170 130, 300 190, 536 214"/>
+        <circle class="halo" cx="240" cy="168" r="12"/>
+        <circle class="dot" cx="240" cy="168" r="4.5"/>
+        <text x="256" y="160">sample: dirty 100.619225 @ y = 5%</text>
+      </svg>
+      <div class="curve-foot">
+        <b>dirty</b> = Σ CFᵢ / (1+y/f)<sup>w+i−1</sup> &nbsp;·&nbsp; <b>clean</b> = dirty − accrued<br>
+        Real run (sample_bond.json): clean 99.994225 · dirty 100.619225 · accrued 0.625 → settle 100.62
+      </div>
+    </div>
+  </div>
+</header>
+
+<div class="stats">
+  <div class="stats-in">
+    <div class="stat reveal"><div class="v"><span class="count" data-target="10000">0</span></div><div class="k">bonds priced per run (seed 12345)</div></div>
+    <div class="stat reveal"><div class="v"><span class="count" data-target="737315">0</span></div><div class="k">cash flows compared vs QuantLib</div></div>
+    <div class="stat hl reveal"><div class="v">2.274e-13</div><div class="k">max cash-flow parity error</div></div>
+    <div class="stat reveal"><div class="v"><span class="count" data-target="14.1" data-decimals="1">0</span><small> s</small></div><div class="k">end-to-end make run (budget 60 s)</div></div>
+    <div class="stat reveal"><div class="v"><span class="count" data-target="240">0</span></div><div class="k">collected pytest tests</div></div>
+    <div class="stat reveal"><div class="v">0</div><div class="k">solver failures · failed pricing</div></div>
+  </div>
+</div>
+
+<!-- ============ 01 DAY COUNTS ============ -->
+<section id="daycounts">
+  <div class="wrap">
+    <div class="sec-head reveal"><span class="sec-idx">01</span><h2>Day counts</h2></div>
+    <p class="sec-sub reveal">Seven conventions, each a registered plugin class mapping two dates to a float64 year fraction. Dense-grid parity against QuantLib 1.44 over 2015–2030 (grid days 1/15/28/29/30/31) at tolerance 1e-12; the two conventions without a direct oracle are tested against hand-written references.</p>
+    <div class="panel reveal" style="overflow-x:auto">
+      <table>
+        <thead><tr><th>Convention</th><th>Year fraction</th><th>Adjustments / inputs</th><th>Verification oracle</th></tr></thead>
+        <tbody>
+          <tr><td class="name">ACT/360</td><td><span class="formula">days / 360</span></td><td>—</td><td><span class="tag ok">ql.Actual360</span></td></tr>
+          <tr><td class="name">ACT/365F</td><td><span class="formula">days / 365</span></td><td>—</td><td><span class="tag ok">ql.Actual365Fixed</span></td></tr>
+          <tr><td class="name">30/360 Bond Basis (US)</td><td><span class="formula">(360·ΔY + 30·ΔM + ΔD) / 360</span></td><td>D1=31→30; D2=31 <i>and</i> adjusted D1≥30 → D2=30</td><td><span class="tag ok">ql.Thirty360(BondBasis)</span></td></tr>
+          <tr><td class="name">30E/360 Eurobond</td><td><span class="formula">same 30/360 formula</span></td><td>D1=31→30; D2=31→30 (unconditional)</td><td><span class="tag ok">ql.Thirty360(EurobondBasis)</span></td></tr>
+          <tr><td class="name">30E/360 ISDA</td><td><span class="formula">same 30/360 formula</span></td><td>D1 = 31 or last-Feb → 30; D2 = 31, or last-Feb <i>and not termination</i> → 30 · <b>termination date is an input</b></td><td><span class="tag ok">ql.Thirty360(ISDA, maturity)</span> <span class="tag">termination-aware</span></td></tr>
+          <tr><td class="name">ACT/ACT ISDA</td><td><span class="formula">calendar-year split · days/D(y)</span></td><td>boundary day belongs to the earlier year's chunk; leap-aware D(y) ∈ {365, 366}</td><td><span class="tag ok">ql.ActualActual(ISDA)</span></td></tr>
+          <tr><td class="name">ACT/ACT ICMA</td><td><span class="formula">days / (f · R)</span></td><td>R = actual days in the reference coupon period; full period ⇒ yf = 1/f</td><td><span class="tag hand">hand-written reference</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="sec-sub reveal" style="margin:14px 0 0;font-size:.82rem;color:var(--faint)">Adding a convention is a plugin-registry one-liner class with <span class="mono">name</span> + <span class="mono">year_fraction(d1, d2, **ctx)</span> — under 20 lines, nothing else changes.</p>
+  </div>
+</section>
+
+<!-- ============ 02 SCHEDULES & CALENDARS ============ -->
+<section id="schedules">
+  <div class="wrap">
+    <div class="sec-head reveal"><span class="sec-idx">02</span><h2>Schedules &amp; calendars</h2></div>
+    <p class="sec-sub reveal">Coupon-grid construction that never drifts, plus business-day adjustment through a calendar registry.</p>
+    <div class="grid-64">
+      <div class="panel reveal">
+        <h3>Schedule generation</h3>
+        <ul class="feat">
+          <li><span><b>Anchor-based grid.</b> With <span class="mono">first_coupon_date</span>: C_k = anchor + k·step. Without: C_k = maturity − k·step. Every C_k is computed from the anchor — never from C_(k−1) — so no cumulative day drift.</span></li>
+          <li><span><b>Frequencies</b> f ∈ {1, 2, 4, 12}; step = 12/f months, validated at construction.</span></li>
+          <li><span><b>EOM handling.</b> If the anchor is a month-end, every grid date is a month-end.</span></li>
+          <li><span><b>Front stubs (backward grid).</b> Short front = first grid date strictly after issue; long front = skip that date, use the next.</span></li>
+          <li><span><b>Back stubs (forward grid).</b> Short back = last grid date ≤ maturity plus a short final period; long back = drop that date so the final period exceeds one step.</span></li>
+          <li><span><b>Per-period output:</b> accrual start/end, payment date, year fraction, coupon amount, principal, remaining notional.</span></li>
+        </ul>
+      </div>
+      <div>
+        <div class="panel reveal">
+          <h3>Calendars &amp; business days</h3>
+          <dl class="kv">
+            <dt>Registry</dt><dd><b>register / get / list</b> — a Calendar decides which weekdays are holidays; Sat/Sun are always non-business.</dd>
+            <dt>Adjustments</dt><dd><b>Following · Modified Following · Preceding · Unadjusted</b> applied to payment dates; accrual dates stay unadjusted.</dd>
+          </dl>
+        </div>
+        <div class="panel reveal">
+          <h3>Instrument validation</h3>
+          <dl class="kv">
+            <dt>Types</dt><dd><b>bullet · equal amortization · custom principal</b> (fractions ≥ 0, sum to 1 within 1e-12).</dd>
+            <dt>Frozen data</dt><dd>Immutable <span class="mono">Instrument</span>; maturity strictly after issue; day count &amp; calendar must be registered names — bad inputs fail at construction, not at pricing time.</dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 03 PRICING ============ -->
+<section id="pricing">
+  <div class="wrap">
+    <div class="sec-head reveal"><span class="sec-idx">03</span><h2>Pricing — street convention</h2></div>
+    <p class="sec-sub reveal">Dirty / clean / accrued with ex-coupon-period support, implemented exactly per the conventions document — never re-derived.</p>
+    <div class="codefmt reveal" style="margin-bottom:18px">w     = D(settle, next_coupon) / D(prev_coupon, next_coupon)
+PV_i  = CF_i / (1 + y/f)^(w + i − 1)        Dirty = Σ PV_i
+Accrued = coupon · D(prev, settle) / D(prev, next)   → 0 on a coupon date
+Clean = Dirty − Accrued                     Valid domain: 1 + y/f &gt; 0</div>
+    <div class="grid-2">
+      <div class="panel reveal">
+        <h3>Precision boundary</h3>
+        <dl class="kv">
+          <dt>Hot path</dt><dd><b>float64 vectorized</b> (NumPy) for year fractions, discounting, DV01/convexity aggregation, batch pricing.</dd>
+          <dt>Legal rounding</dt><dd><b>decimal.Decimal · ROUND_HALF_EVEN → 0.01</b> for accrued interest and settlement amounts — the only place Decimal appears; never on the hot path.</dd>
+        </dl>
+      </div>
+      <div class="panel reveal">
+        <h3>Ex-coupon period</h3>
+        <p style="font-size:.88rem;color:var(--muted)">Default 0 days. If &gt; 0 and settlement falls inside it, the next coupon is <b style="color:var(--ink)">excluded</b> from cash flows and accrued goes <b style="color:var(--ink)">negative</b>: −(coupon · D(settle, next) / D(prev, next)). The "accrued ∈ [0, coupon]" invariant applies only when the ex-period is 0. Settlement on a coupon date rolls to the next period first.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 04 RISK & SOLVER ============ -->
+<section id="risk">
+  <div class="wrap">
+    <div class="sec-head reveal"><span class="sec-idx">04</span><h2>Risk metrics &amp; yield solver</h2></div>
+    <p class="sec-sub reveal">Seven analytics on the same discounted flows, and a solver that never returns a silent wrong number.</p>
+    <div class="grid-64">
+      <div class="metrics reveal">
+        <div class="metric"><div class="n">Macaulay duration</div><div class="f">(1/(f·P)) · Σ nᵢ·PVᵢ</div><div class="d">years, P = dirty price</div></div>
+        <div class="metric"><div class="n">Modified duration</div><div class="f">Macaulay / b,  b = 1 + y/f</div><div class="d">price sensitivity per unit yield</div></div>
+        <div class="metric"><div class="n">dP/dy</div><div class="f">−Modified · P</div><div class="d">analytic first derivative</div></div>
+        <div class="metric"><div class="n">Convexity</div><div class="f">Σ PVᵢ·nᵢ(nᵢ+1) / (P·b²·f²)</div><div class="d">≥ 0 for option-free bullets (invariant)</div></div>
+        <div class="metric"><div class="n">DV01</div><div class="f">Modified · P · 0.0001</div><div class="d">dollar value of a basis point</div></div>
+        <div class="metric"><div class="n">Effective duration</div><div class="f">(P₋ − P₊) / (2·P₀·dy)</div><div class="d">parallel ±1 bp reprice</div></div>
+        <div class="metric"><div class="n">Elasticity to yield</div><div class="f">ε = −Modified · y</div><div class="d">(dP/P)/(dy/y) — price-elasticity link from the challenge brief</div></div>
+        <div class="metric"><div class="n">Risk input</div><div class="f">pricing.settle_flows</div><div class="d">all metrics share one flow/discount source — no second opinion to disagree with</div></div>
+      </div>
+      <div class="panel reveal">
+        <h3>Yield solver pipeline</h3>
+        <div class="pipe">
+          <div class="pipe-step">
+            <div class="pipe-num">1</div>
+            <div><h4>Newton on P(y)</h4><p>y ← y − (P(y) − target)/P′(y), with the analytic derivative <span class="mono">P′ = −Modified·P</span>. Tolerance <span class="mono">1e-12</span>, fixed max iterations.</p></div>
+          </div>
+          <div class="pipe-step">
+            <div class="pipe-num">2</div>
+            <div><h4>Bracketed Brent fallback</h4><p>Bracket on <span class="mono">[−f + ε, upper]</span>, upper found by doubling; Brent refinement survives lower-overflow cases (tested).</p></div>
+          </div>
+          <div class="pipe-step fail">
+            <div class="pipe-num">✕</div>
+            <div><h4>Explicit failure — never silent</h4><p>Non-convergence raises a typed <span class="mono">SolverError</span>; the singular boundary returns ±Inf, not an overflow artifact. Round-trip converged on <b>0 failures</b> across 3,334 priced bonds.</p></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 05 THROUGHPUT & DETERMINISM ============ -->
+<section id="throughput">
+  <div class="wrap">
+    <div class="sec-head reveal"><span class="sec-idx">05</span><h2>Throughput &amp; determinism</h2></div>
+    <p class="sec-sub reveal">Measured from the last <span class="mono">make run</span> (<span class="mono">out/timing.json</span>): 10,000 seeded bonds, NumPy fast path, zero failures.</p>
+    <div class="grid-2">
+      <div class="panel reveal">
+        <h3>Phase timings — 14.1 s total, budget 60 s</h3>
+        <div class="bars" id="timing-bars">
+          <div class="bar-row" data-w="1"><span class="lbl">generate</span><div class="bar-track"><div class="bar-fill"></div></div><span class="val">0.05 s</span></div>
+          <div class="bar-row" data-w="33"><span class="lbl">price batch</span><div class="bar-track"><div class="bar-fill"></div></div><span class="val">3.48 s</span></div>
+          <div class="bar-row" data-w="100"><span class="lbl">self-checks</span><div class="bar-track"><div class="bar-fill"></div></div><span class="val">10.45 s</span></div>
+          <div class="bar-row" data-w="1"><span class="lbl">report</span><div class="bar-track"><div class="bar-fill"></div></div><span class="val">0.06 s</span></div>
+        </div>
+        <p class="budget">Whole corpus priced on the vectorized fast path; the spec's 10⁶-bond batch edge case is the design target for the same path. <b>14.1 s of 60 s budget used.</b></p>
+      </div>
+      <div class="panel reveal">
+        <h3>Determinism guarantees</h3>
+        <ul class="feat">
+          <li><span><b>Bit-identical fast path.</b> NumPy batch result is asserted equal to the scalar reference path (invariant 11) — two implementations, one answer.</span></li>
+          <li><span><b>Output-hash invariant.</b> Repeated and concurrent runs produce the same <span class="mono">sha256</span>: last run <span class="mono" style="color:var(--accent)">909b62e2…ef1</span>.</span></li>
+          <li><span><b>No unseeded randomness</b> anywhere in <span class="mono">src/</span>; corpus and hypothesis tests use fixed seeds.</span></li>
+          <li><span><b>Self-checks gate the run:</b> dirty = clean + accrued · accrued range · price monotone in yield · 1,000-bond round trip · determinism hash. Any failure prints the first 5 bond IDs and exits 1.</span></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 06 CLI & REPORT ============ -->
+<section id="cli">
+  <div class="wrap">
+    <div class="sec-head reveal"><span class="sec-idx">06</span><h2>CLI &amp; static report</h2></div>
+    <p class="sec-sub reveal">Five subcommands with table or JSON output, and a self-contained HTML report. Real output below — captured from <span class="mono">sample_bond.json</span>.</p>
+    <div class="grid-64">
+      <div class="term reveal">
+        <div class="term-bar"><div class="term-dot"></div><div class="term-dot"></div><div class="term-dot"></div><div class="term-title">yubi_bond.cli — price sample_bond.json</div></div>
+        <div class="term-body"><span class="p">$</span> <span class="cmd">PYTHONPATH=src .venv/bin/python -m yubi_bond.cli price sample_bond.json</span>
+Bond: (unnamed)
+Face 100.00  Coupon 5.000%  Freq 2  30/360
+Settlement 2022-08-30  Yield 5.000%
+
+Cash flows:
+#  Payment Date      Amount     Exp n
+<span class="dim">-  ------------  ----------  --------</span>
+1  2023-01-15      2.500000  0.750000
+2  2023-07-15      2.500000  1.750000
+3  2024-01-15      2.500000  2.750000
+4  2024-07-15      2.500000  3.750000
+5  2025-01-15    102.500000  4.750000
+
+<span class="hl">Clean price:    99.994225</span>
+<span class="hl">Dirty price:    100.619225</span>
+Accrued:        0.625000
+Accrued (0.01): 0.62
+<span class="hl">Settlement amt: 100.62</span></div>
+      </div>
+      <div>
+        <div class="panel reveal">
+          <h3>Subcommands</h3>
+          <dl class="kv">
+            <dt>price</dt><dd>dirty / clean / accrued / settlement amount + cash-flow table</dd>
+            <dt>yield</dt><dd>solve yield from <span class="mono">--price</span> target</dd>
+            <dt>schedule</dt><dd>full period grid with year fractions &amp; amounts</dd>
+            <dt>risk</dt><dd>all seven analytics at once</dd>
+            <dt>batch</dt><dd>price many bonds from a JSON file (fast path)</dd>
+            <dt>flags</dt><dd><span class="mono">--settle · --yield · --price · --ex-coupon-days · --format table|json</span></dd>
+          </dl>
+        </div>
+        <div class="panel reveal">
+          <h3>Report &amp; pipeline targets</h3>
+          <dl class="kv">
+            <dt>make run</dt><dd>generate → price batch → 5 self-checks → <span class="mono">out/report.html</span> + <span class="mono">out/timing.json</span> → summary; exit 1 on any check failure</dd>
+            <dt>report</dt><dd>self-contained HTML: inline CSS, <b>inline SVG price-yield curve</b>, tables, batch output sha256; timing deliberately never appears in the HTML</dd>
+            <dt>make test / clean</dt><dd>pytest suite · venv + artifacts teardown</dd>
+          </dl>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 07 VALIDATION ============ -->
+<section id="validation">
+  <div class="wrap">
+    <div class="sec-head reveal"><span class="sec-idx">07</span><h2>Validation — invariants &amp; QuantLib parity</h2></div>
+    <p class="sec-sub reveal">Twelve automated invariants, each with a test. QuantLib-Python 1.44 is imported <b style="color:var(--ink)">only from tests/</b> — the engine never sees it.</p>
+
+    <div class="panel reveal">
+      <h3>The invariant suite</h3>
+      <div class="invariants">
+        <div class="inv"><span><b>Round trip</b> — price(yield(price)) == price</span></div>
+        <div class="inv"><span><b>Par bond</b> — coupon = yield ⇒ face on coupon dates</span></div>
+        <div class="inv"><span><b>Monotone</b> — price strictly decreases as yield rises</span></div>
+        <div class="inv"><span><b>Convexity ≥ 0</b> for option-free bullets</span></div>
+        <div class="inv"><span><b>Zero coupon</b> — price = face × discount factor</span></div>
+        <div class="inv"><span><b>Flow sum</b> — discounted flows = dirty price</span></div>
+        <div class="inv"><span><b>Accrued range</b> — [0, coupon] when ex-period = 0</span></div>
+        <div class="inv"><span><b>Pull-to-par</b> at maturity</span></div>
+        <div class="inv"><span><b>Schedule sanity</b> — strictly increasing dates; business-day payments; principal sums to face</span></div>
+        <div class="inv"><span><b>Deterministic hash</b> — repeated <i>and concurrent</i> runs</span></div>
+        <div class="inv"><span><b>Fast path == scalar</b>, bit-identical</span></div>
+        <div class="inv"><span><b>QuantLib parity</b> ≥ 10,000 bonds, max &amp; mean error reported</span></div>
+      </div>
+    </div>
+
+    <div class="panel reveal" style="margin-top:18px;overflow-x:auto">
+      <h3>Cash-flow parity — all six day counts, 10,000 seeded bonds</h3>
+      <p style="font-size:.85rem;color:var(--muted);margin-bottom:12px">Seed 20261217 · issue day ≤ 28 · maturity = issue + n whole coupon steps (no stubs, no month-end clamping) · day counts cycled i % 6 · settlement strictly between issue and maturity · per-period rates <span class="mono" style="color:var(--accent)">rate_i = coupon/(f·yf_i)</span> so QuantLib's <span class="mono">rate·face·yf</span> reproduces our flat coupons exactly. Tolerance 1e-12, no exclusions.</p>
+      <table>
+        <thead><tr><th>Scope</th><th>Bonds</th><th>Max abs err</th><th>Mean abs err</th><th>Status</th></tr></thead>
+        <tbody>
+          <tr><td class="name">All six day counts (737,315 flows)</td><td>10,000</td><td><span class="formula">2.274e-13</span></td><td>2.987e-14</td><td><span class="tag ok">PASS</span></td></tr>
+          <tr><td class="name">ACT/360 · ACT/365F · 30/360 · 30E/360 · 30E/360 ISDA · ACT/ACT ISDA</td><td>1,667×4 + 1,666×2</td><td><span class="formula">2.274e-13</span> each</td><td>—</td><td><span class="tag ok">PASS</span></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel reveal" style="margin-top:18px;overflow-x:auto">
+      <h3>Price parity — 30/360 + 30E/360, per-100 normalized, tolerance 1e-8</h3>
+      <table>
+        <thead><tr><th>Group</th><th>Bonds</th><th>Dirty</th><th>Accrued</th><th>Clean @ y*</th><th>Oracle</th></tr></thead>
+        <tbody>
+          <tr><td class="name">30/360 · settle ≠ 31</td><td>1,629</td><td><span class="formula">3.695e-12</span></td><td>1.243e-14</td><td><span class="formula">3.695e-12</span></td><td>QL direct</td></tr>
+          <tr><td class="name">30/360 · settle = 31</td><td>38</td><td><span class="formula">1.961e-12</span></td><td>1.038e-14</td><td><span class="formula">1.947e-12</span></td><td>manual two-group</td></tr>
+          <tr><td class="name">30E/360 · settle ≠ 31</td><td>1,636</td><td><span class="formula">3.226e-12</span></td><td>1.199e-14</td><td><span class="formula">3.212e-12</span></td><td>QL direct</td></tr>
+          <tr><td class="name">30E/360 · settle = 31</td><td>31</td><td><span class="formula">9.663e-13</span></td><td>1.044e-14</td><td><span class="formula">9.521e-13</span></td><td>manual two-group</td></tr>
+        </tbody>
+      </table>
+      <p style="font-size:.8rem;color:var(--faint);margin-top:10px">Yield parity by round trip only — QL's bondYield is never called. Solver failures: 0.</p>
+    </div>
+
+    <div class="fieldnote reveal">
+      <div class="fn-head">Field note — the day-31 quirk &amp; the two-group rule</div>
+      <p>QuantLib's yield-based pricing helpers apply the <b>unadjusted D1 = 31</b> in the discount exponent under BondBasis, so its dirty price equals ours × (1+y/f)<sup>f/360</sup> — every interval shortened by exactly 1/360 year. In the corpus this hit <b>exactly</b> the 38 bonds of day-count 30/360 settling on the 31st (max error 3.337e-02), while every other settle-day bucket passed ≤ 3.7e-12 and all 30E/360 bonds passed.</p>
+      <p>Diagnosis was probe-verified, not assumed: the corpus was regenerated through the test module's own generator and matched bond-07406 field-by-field; QuantLib's <i>counter</i> agrees with our engine at 1e-12 on day-31 pairs — only its pricing helpers diverge. Decision: a <b>two-group oracle rule</b> — settle day ≠ 31 compares directly against QL; settle day = 31 compares against a manual oracle (QL cash flows discounted as CF·(1+y/f)<sup>−f·yf</sup>, with QL's own counter supplying yf). The failure class is gone; both day counts now pass at ≤ 2e-12.</p>
+    </div>
+
+    <div class="reveal" style="margin-top:18px">
+      <h3 style="margin-bottom:4px">Edge cases under test</h3>
+      <div class="edge-chips">
+        <span>leap-day maturity</span><span>Feb 28/29/30/31 · every 30/360 variant</span><span>settle on coupon date</span><span>settle on maturity</span><span>negative yields</span><span>yield near zero</span><span>yields &gt; 100%</span><span>100-year maturity</span><span>1-day stub</span><span>maturity before settlement</span><span>zero coupon</span><span>NaN / Inf yield rejected</span><span>NaN target price rejected</span><span>solver no-solution → explicit error</span><span>singular boundary → Inf, not overflow</span><span>Brent fallback overflow-safe</span><span>concurrent determinism</span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 08 REPRODUCIBILITY ============ -->
+<section id="repro">
+  <div class="wrap">
+    <div class="sec-head reveal"><span class="sec-idx">08</span><h2>Reproducibility &amp; layout</h2></div>
+    <p class="sec-sub reveal">One command builds and runs everything; every dependency is pinned; container and host share the exact CPython patch.</p>
+    <div class="grid-2">
+      <div class="panel reveal">
+        <h3>Pinned &amp; one-command</h3>
+        <ul class="feat">
+          <li><span><b>requirements.txt</b> pins every package with <span class="mono">==</span> (verified install): numpy 2.2.6 · numba 0.68.1 · pytest 9.2.0 · hypothesis 6.168.5 · quantlib-python 1.18 — all locked.</span></li>
+          <li><span><b>Dockerfile</b> on <span class="mono">python:3.10.22-slim</span> — the exact CPython patch of the local venv, so container and host runs use identical interpreters. (Docker is absent on the dev host; <span class="mono">make run</span> is the verified path.)</span></li>
+          <li><span><b>make run</b> → venv + deps + full pipeline in order, under 60 s; <b>make test</b> → 240 tests; <b>make clean</b> → teardown.</span></li>
+        </ul>
+      </div>
+      <div class="panel reveal">
+        <h3>Codebase map — 5,815 lines</h3>
+        <div class="mods">
+          <div class="mod"><div class="m">daycount.py</div><div class="loc">225 loc</div><div class="role">7 conventions + registry</div></div>
+          <div class="mod"><div class="m">calendars.py</div><div class="loc">108 loc</div><div class="role">business-day adjustment</div></div>
+          <div class="mod"><div class="m">schedule.py</div><div class="loc">161 loc</div><div class="role">coupon grids, stubs, EOM</div></div>
+          <div class="mod"><div class="m">model.py</div><div class="loc">100 loc</div><div class="role">validated Instrument</div></div>
+          <div class="mod"><div class="m">pricing.py</div><div class="loc">177 loc</div><div class="role">dirty / clean / accrued</div></div>
+          <div class="mod"><div class="m">risk.py</div><div class="loc">109 loc</div><div class="role">7 analytics</div></div>
+          <div class="mod"><div class="m">solver.py</div><div class="loc">202 loc</div><div class="role">Newton + Brent</div></div>
+          <div class="mod"><div class="m">batch.py</div><div class="loc">113 loc</div><div class="role">NumPy fast path</div></div>
+          <div class="mod"><div class="m">cli.py</div><div class="loc">470 loc</div><div class="role">5 subcommands</div></div>
+          <div class="mod"><div class="m">report.py</div><div class="loc">552 loc</div><div class="role">static HTML + SVG</div></div>
+          <div class="mod"><div class="m">corpus.py</div><div class="loc">95 loc</div><div class="role">seeded generation</div></div>
+          <div class="mod"><div class="m">run.py</div><div class="loc">305 loc</div><div class="role">pipeline + self-checks</div></div>
+          <div class="mod"><div class="m">errors.py</div><div class="loc">24 loc</div><div class="role">typed exceptions</div></div>
+          <div class="mod"><div class="m">tests/ ×13</div><div class="loc">3,162 loc</div><div class="role">240 tests · QL oracle</div></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<footer>
+  <div class="wrap foot-in">
+    <div><b>yubi_bond</b> · engine complete · make run green on a 10,000-bond corpus</div>
+    <div>feature map generated from src/, tests/, out/timing.json &amp; docs/ — ~/Projects/yubi-challenge</div>
+  </div>
+</footer>
+
+<script>
+(function(){
+  var root = document.documentElement;
+  root.classList.add('js');
+  var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  /* scroll progress */
+  var prog = document.getElementById('progress');
+  function onScroll(){
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    prog.style.width = (max > 0 ? (h.scrollTop / max) * 100 : 0) + '%';
+  }
+  window.addEventListener('scroll', onScroll, {passive:true});
+  onScroll();
+
+  /* hero curve draw */
+  var line = document.getElementById('pvline');
+  if (line){
+    if (reduced){
+      line.style.strokeDasharray = 'none';
+    } else {
+      line.style.strokeDasharray = '1';
+      line.style.strokeDashoffset = '1';
+      requestAnimationFrame(function(){
+        requestAnimationFrame(function(){
+          line.style.transition = 'stroke-dashoffset 1.8s cubic-bezier(.3,.6,.2,1) .3s';
+          line.style.strokeDashoffset = '0';
+        });
+      });
+    }
+  }
+
+  /* count-up */
+  function runCount(el){
+    var target = parseFloat(el.dataset.target);
+    var dec = parseInt(el.dataset.decimals || '0', 10);
+    if (reduced){ el.textContent = fmt(target, dec); return; }
+    var t0 = null, dur = 1200;
+    function fmt(v, d){
+      return d > 0 ? v.toFixed(d) : Math.round(v).toLocaleString('en-US');
+    }
+    function step(ts){
+      if (!t0) t0 = ts;
+      var p = Math.min((ts - t0) / dur, 1);
+      var e = 1 - Math.pow(1 - p, 3); /* ease-out cubic */
+      el.textContent = fmt(target * e, dec);
+      if (p < 1) requestAnimationFrame(step);
+    }
+    requestAnimationFrame(step);
+  }
+
+  /* bars */
+  function runBars(scope){
+    scope.querySelectorAll('.bar-row').forEach(function(row, i){
+      var fill = row.querySelector('.bar-fill');
+      var w = parseFloat(row.dataset.w) || 0;
+      if (reduced){ fill.style.width = Math.max(w, 2) + '%'; return; }
+      setTimeout(function(){ fill.style.width = Math.max(w, 2) + '%'; }, 120 * i);
+    });
+  }
+
+  /* reveal observer */
+  var revealEls = document.querySelectorAll('.reveal');
+  if (!('IntersectionObserver' in window) || reduced){
+    revealEls.forEach(function(el){ el.classList.add('in'); });
+    document.querySelectorAll('.count').forEach(runCount);
+    var tb = document.getElementById('timing-bars'); if (tb) runBars(tb);
+    return;
+  }
+  var io = new IntersectionObserver(function(entries){
+    entries.forEach(function(en){
+      if (!en.isIntersecting) return;
+      var el = en.target;
+      el.classList.add('in');
+      el.querySelectorAll('.count').forEach(runCount);
+      if (el.querySelector('.count') || el.id === 'timing-bars' || el.closest && el.closest('#timing-bars')) {}
+      io.unobserve(el);
+    });
+  }, {threshold:.15, rootMargin:'0px 0px -40px 0px'});
+  revealEls.forEach(function(el){ io.observe(el); });
+
+  /* timing bars: animate when the panel containing them reveals */
+  var barPanel = document.getElementById('timing-bars');
+  if (barPanel){
+    var bio = new IntersectionObserver(function(entries){
+      entries.forEach(function(en){
+        if (en.isIntersecting){ runBars(barPanel); bio.disconnect(); }
+      });
+    }, {threshold:.3});
+    bio.observe(barPanel);
+  }
+})();
+</script>
+</body>
+</html>

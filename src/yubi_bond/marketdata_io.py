@@ -7,6 +7,9 @@ This module turns a .csv or .json file into validated Python values:
     CSV:  ``row N`` — 1-based file line number, header counted as row 1 (so
           the first data row is row 2).
     JSON: ``rows[i]`` — 0-based index into the top-level array of row objects.
+- rows_from_text(content, fmt, source_name) gives the same rows for in-memory
+  text (web uploads never touch the filesystem); read_source_text(p, fmt, name)
+  reads a file to text so the loaders can feed those entry points.
 - Field parsers (_text, _decimal, _rate, _iso_date, _bool, _int, ...) raise
   SchemaError / NonFiniteError with file name + label in every message.
 
@@ -18,6 +21,7 @@ object arrives as a pair list and is rejected by the parsers.
 from __future__ import annotations
 
 import csv
+import io
 import json
 import math
 import re
@@ -62,6 +66,35 @@ def read_rows(path: Any) -> List[Row]:
     return _read_json(p)
 
 
+def rows_from_text(content: str, fmt: str, source_name: str) -> List[Row]:
+    """Rows from in-memory text (WEBAPP.md section 2): uploads never touch
+    the filesystem.  Same labels and messages as read_rows() on a file with
+    the same content; ``fmt`` is "csv" or "json"."""
+    if fmt == "csv":
+        lines = list(csv.reader(io.StringIO(content, newline="")))
+        return _rows_from_csv_lines(lines, source_name)
+    if fmt == "json":
+        return _rows_from_json_text(content, source_name)
+    raise SchemaError(
+        f"{source_name}: unsupported format {fmt!r} (expected 'csv' or 'json')"
+    )
+
+
+def read_source_text(p: Path, fmt: str, name: str) -> str:
+    """Read a source file to text for the parse_*_text entry points.
+
+    CSV keeps newline='' (no translation — exactly what the old csv reader
+    saw); JSON uses read_text as before.  OSError -> 'cannot read file'.
+    """
+    try:
+        if fmt == "csv":
+            with open(p, newline="", encoding="utf-8") as f:
+                return f.read()
+        return p.read_text(encoding="utf-8")
+    except OSError as e:
+        raise SchemaError(f"{name}: cannot read file: {e}") from e
+
+
 def _read_csv(p: Path) -> List[Row]:
     name = p.name
     try:
@@ -69,6 +102,10 @@ def _read_csv(p: Path) -> List[Row]:
             lines = list(csv.reader(f))
     except OSError as e:
         raise SchemaError(f"{name}: cannot read file: {e}") from e
+    return _rows_from_csv_lines(lines, name)
+
+
+def _rows_from_csv_lines(lines: List[List[str]], name: str) -> List[Row]:
     if not lines or all(not row for row in lines):
         raise SchemaError(f"{name}: empty file")
     header = [h.strip() for h in lines[0]]
@@ -95,6 +132,10 @@ def _read_json(p: Path) -> List[Row]:
         text = p.read_text(encoding="utf-8")
     except OSError as e:
         raise SchemaError(f"{name}: cannot read file: {e}") from e
+    return _rows_from_json_text(text, name)
+
+
+def _rows_from_json_text(text: str, name: str) -> List[Row]:
     if not text.strip():
         raise SchemaError(f"{name}: empty file")
     try:

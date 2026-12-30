@@ -132,3 +132,53 @@ def test_modified_following_month_bound(d):
     mfw = c.adjust(d, cal.MODIFIED_FOLLOWING)
     # lands in d's month or a later month (never before d)
     assert (mfw.year, mfw.month) >= (d.year, d.month)
+
+
+# ------------------------------------------------- unregister_calendar (STEP C1)
+BUILTIN_CALENDARS = ("weekends-only", "test", "US", "TARGET")
+
+
+@pytest.fixture
+def custom_calendar():
+    """Register a custom calendar and unregister it on teardown, so the
+    global registry stays clean for other tests."""
+
+    custom = cal.Calendar("temp-custom", lambda d: False)
+    cal.register_calendar(custom)
+    yield custom
+    cal.unregister_calendar(custom.name)
+
+
+def test_registry_custom(custom_calendar):
+    assert cal.get_calendar("temp-custom") is custom_calendar
+
+
+def test_registry_clean_after_custom():
+    # runs after test_registry_custom's fixture teardown: registry is clean
+    assert "temp-custom" not in cal.list_calendars()
+
+
+def test_builtin_cannot_be_unregistered():
+    # same rule as the day-count / yield-convention / instrument registries
+    for name in BUILTIN_CALENDARS:
+        with pytest.raises(ValueError):
+            cal.unregister_calendar(name)
+    # the failed attempts changed nothing
+    assert set(BUILTIN_CALENDARS) <= set(cal.list_calendars())
+
+
+def test_custom_registration_can_be_unregistered():
+    custom = cal.Calendar("manual-custom", lambda d: False)
+    cal.register_calendar(custom)
+    assert cal.get_calendar("manual-custom") is custom
+    cal.unregister_calendar("manual-custom")  # custom removal still works
+    assert "manual-custom" not in cal.list_calendars()
+    with pytest.raises(KeyError):
+        cal.get_calendar("manual-custom")
+
+
+def test_unregister_unknown_name_raises_keyerror_like_get():
+    with pytest.raises(KeyError) as unreg_miss:
+        cal.unregister_calendar("no_such_calendar")
+    with pytest.raises(KeyError) as get_miss:
+        cal.get_calendar("no_such_calendar")

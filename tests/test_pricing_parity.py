@@ -42,8 +42,22 @@ SUPPORTED_DAY_COUNTS = ["ACT/360", "ACT/365F", "30/360", "30E/360", "30E/360 ISD
 UNIFORM_PERIOD_DAY_COUNTS = ["30/360", "30E/360", "30E/360 ISDA"]
 
 
-def _ql_day_counter(dc_name: str):
-    """Map our day count name to QuantLib's day counter."""
+def _ql_day_counter(dc_name: str, termination: date | None = None):
+    """Map our day count name to QuantLib's day counter.
+
+    For 30E/360 ISDA, QuantLib's Thirty360 constructor accepts a termination
+    date: ``ql.Thirty360(ql.Thirty360.ISDA, termination)`` (verified against the
+    installed binding 2026-12-16).  When ``termination`` equals the bond
+    maturity, QL keeps D2 on the FINAL period even when it is the last day of
+    February, which reproduces our convention bit-for-bit.  Passing
+    ``termination=None`` yields the plain ISDA counter (no termination
+    exception), which is what the reference-bond tests below use.
+    """
+    if dc_name == "30E/360 ISDA" and termination is not None:
+        return ql.Thirty360(
+            ql.Thirty360.ISDA,
+            ql.Date(termination.day, termination.month, termination.year),
+        )
     mapping = {
         "ACT/360": ql.Actual360(),
         "ACT/365F": ql.Actual365Fixed(),
@@ -57,7 +71,8 @@ def _ql_day_counter(dc_name: str):
     return mapping[dc_name]
 
 
-def _build_ql_bond(inst: Instrument, use_per_period_rates: bool = False):
+def _build_ql_bond(inst: Instrument, use_per_period_rates: bool = False,
+                   termination: date | None = None):
     """Build a QuantLib FixedRateBond from our schedule.
 
     Args:
@@ -65,6 +80,10 @@ def _build_ql_bond(inst: Instrument, use_per_period_rates: bool = False):
         use_per_period_rates: If True, pass per-period rates rate/(f*yf_i)
             so QuantLib's coupon amounts equal our flat face*rate/f.
             Needed for day counts with varying period fractions.
+        termination: Optional termination date forwarded to the day counter.
+            For 30E/360 ISDA this must be the bond maturity so QL keeps D2 on
+            the final period when it is the last day of February (matches our
+            convention).  None -> plain ISDA counter.
 
     Returns:
         (bond, schedule_dates) tuple.
@@ -93,7 +112,7 @@ def _build_ql_bond(inst: Instrument, use_per_period_rates: bool = False):
         # Pass the annual rate directly
         coupon_rates = [inst.coupon_rate] * len(periods)
 
-    ql_dc = _ql_day_counter(inst.day_count)
+    ql_dc = _ql_day_counter(inst.day_count, termination=termination)
     bond = ql.FixedRateBond(
         settlementDays=0,
         faceAmount=inst.face,
@@ -101,7 +120,10 @@ def _build_ql_bond(inst: Instrument, use_per_period_rates: bool = False):
         coupons=coupon_rates,
         paymentDayCounter=ql_dc,
         paymentConvention=ql.Unadjusted,
-        redemption=inst.face,
+        # QuantLib's redemption is a percentage of par (100.0 = redeem at par),
+        # NOT an absolute amount. Our bonds redeem at par, so pass 100.0.
+        # (Passing inst.face only worked by coincidence when face == 100.)
+        redemption=100.0,
         issueDate=ql.Date(inst.issue_date.day, inst.issue_date.month, inst.issue_date.year),
     )
     return bond, schedule_dates

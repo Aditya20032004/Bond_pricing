@@ -1,0 +1,1 @@
+"""FastAPI HTTP adapter over the yubi_bond engine (direct in-process imports)."""

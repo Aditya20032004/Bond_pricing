@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CLI &amp; Report · yubi_bond</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="progress"></div>
+
+<nav>
+  <div class="nav-in">
+    <a class="brand" href="index.html">yubi<span>_</span>bond</a>
+    <div class="nav-links">
+      <a href="daycounts.html">Day counts</a>
+      <a href="schedules.html">Schedules</a>
+      <a href="pricing.html">Pricing</a>
+      <a href="risk.html">Risk</a>
+      <a href="throughput.html">Throughput</a>
+      <a href="cli.html">CLI</a>
+      <a href="validation.html">Validation</a>
+      <a href="repro.html">Repro</a>
+    </div>
+    <div class="nav-badge">240 tests · parity ≤ 1e-8</div>
+  </div>
+</nav>
+
+<main class="wrap page">
+  <div class="page-head reveal">
+    <div class="kicker">Feature 06 / 08</div>
+    <h1>CLI &amp; static report</h1>
+    <p class="lede">Five subcommands, JSON or table output, and a zero-argument <span class="mono">make run</span> that produces a self-contained HTML report.</p>
+  </div>
+
+  <div class="term reveal" style="margin-bottom:18px">
+    <div class="term-bar"><span class="term-dot"></span><span class="term-dot"></span><span class="term-dot"></span><span class="term-title">terminal — real output captured from this repo</span></div>
+    <div class="term-body"><span class="p">$</span> <span class="cmd">python -m yubi_bond.cli price sample_bond.json</span>
+{
+  <span class="hl">"bond_id"</span>: "sample-bond",
+  <span class="hl">"settlement_date"</span>: "2024-05-16",
+  <span class="hl">"day_count"</span>: "ACT/360",
+  <span class="hl">"clean_price"</span>: 99.99422457945204,
+  <span class="hl">"dirty_price"</span>: 100.61922457945204,
+  <span class="hl">"accrued_interest"</span>: 0.625,
+  <span class="hl">"ytm"</span>: 0.05,
+  <span class="hl">"risk"</span>: { "macaulay_duration_years": 2.8148…, "modified_duration": 2.6903…, "dv01_per_100_face": 0.0269… },
+  <span class="hl">"schedule"</span>: [ … per-period coupon, accrual and payment dates … ]
+}
+<span class="p">$</span> <span class="cmd">python -m yubi_bond.cli yield sample_bond.json --price 100</span>
+{ "bond_id": "sample-bond", "target_price": 100.0, <span class="hl">"yield": 0.05336…</span>, "solver_iterations": 4 }
+
+<span class="p">$</span> <span class="cmd">python -m yubi_bond.cli schedule sample_bond.json</span>   <span class="dim">→ coupon / accrual grid table</span>
+<span class="p">$</span> <span class="cmd">python -m yubi_bond.cli risk sample_bond.json</span>       <span class="dim">→ all 7 metrics</span>
+<span class="p">$</span> <span class="cmd">python -m yubi_bond.cli batch sample_batch.json</span>     <span class="dim">→ --output results.json</span></div>
+  </div>
+
+  <div class="grid-2">
+    <div class="panel reveal">
+      <h3>CLI design</h3>
+      <ul class="feat">
+        <li><span><b>One command per capability:</b> <span class="mono">price · yield · schedule · risk · batch</span>.</span></li>
+        <li><span><b>JSON (default) or table output</b>; deterministic key order.</span></li>
+        <li><span><b>Bad input is a clean error,</b> not a traceback: typed validation from the Instrument constructor propagates as CLI errors.</span></li>
+        <li><span><b>Exit codes matter:</b> self-check failure exits 1 after printing the first 5 offending bond IDs.</span></li>
+      </ul>
+    </div>
+    <div class="panel reveal">
+      <h3>Static HTML report — <span class="mono">out/report.html</span></h3>
+      <ul class="feat">
+        <li><span><b>Self-contained:</b> inline CSS, inline SVG yield curve, tables — opens offline, no assets.</span></li>
+        <li><span><b>Deterministic:</b> no timestamps; same corpus ⇒ identical bytes (hash invariant).</span></li>
+        <li><span><b>Contents:</b> corpus stats, timing table, worst-case parity rows, invariants summary, sample bond detail with a real yield curve.</span></li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="pager reveal">
+    <a href="throughput.html">← Throughput &amp; Determinism</a>
+    <a href="validation.html">Next: Validation →</a>
+  </div>
+</main>
+
+<footer>
+  <div class="wrap foot-in">
+    <div><b>yubi_bond</b> · feature 06 — CLI &amp; report</div>
+    <div><a href="index.html">back to index</a></div>
+  </div>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>

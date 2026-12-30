@@ -1,0 +1,27 @@
+/**
+ * 3D chart chrome (PHASE H5b).  The 3D view controls -- Reset view, Auto-rotate and
+ * Wireframe -- use the same segmented style as the Clean/Dirty control (.sf-segmented
+ * in app.css): a row of connected buttons with rounded ends, and aria-pressed drives
+ * a visible active state.  Reset view is a momentary action (aria-pressed stays false)
+ * so it is never highlighted; Auto-rotate and Wireframe highlight when pressed.
+ */
+
+/* The control row: inline-flex keeps the buttons at content width, connected. */
+.chart-controls { display: inline-flex; align-items: center; margin: 6px 0 8px; }
+
+/* Segment buttons -- mirrors .sf-segmented button (app.css). */
+.chart-control {
+  background: var(--bg); color: var(--muted);
+  border: 1px solid var(--border); padding: 5px 12px;
+  font: inherit; font-size: 12px; cursor: pointer;
+}
+.chart-controls .chart-control:first-child { border-radius: 8px 0 0 8px; }
+.chart-controls .chart-control:last-child { border-radius: 0 8px 8px 0; }
+.chart-controls .chart-control + .chart-control { border-left: none; }
+.chart-controls .chart-control:only-child { border-radius: 8px; }
+
+/* Visible active state, driven by aria-pressed (same as .sf-segmented). */
+.chart-control[aria-pressed="true"] {
+  background: var(--accent); color: var(--accent-contrast); border-color: var(--accent);
+}
+.chart-control:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

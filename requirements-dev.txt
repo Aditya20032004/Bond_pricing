@@ -1,0 +1,9 @@
+# Development/test dependencies -- exact == pins equal to the installed
+# versions in .venv (Python 3.10.22). Install with:  make deps (every target
+# listing `deps` gets these too). QuantLib is the TEST-ONLY oracle
+# (CONVENTIONS.md rule 6): src/ never imports it; the installed distribution
+# providing the QuantLib module is `quantlib`.
+-r requirements.txt
+pytest==9.2.0
+hypothesis==6.168.5
+quantlib==1.44
